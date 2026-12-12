@@ -25,6 +25,20 @@
 #define AW86927_MAX_BST_VO			(0x7f)
 #define AW86927_REG_MAX				(0Xff)
 #define AW86927_MAX_BST_VOL			(0x7f)	/* bst_vol-> 7 bit */
+/* composite primitive id as passed by the vibrator HAL in custom_data[0] */
+#define AW86927_PRIMITIVE_ID_MASK		(0x8000)
+/*
+ * Floor of the composed-effect amplitude remap.  Expressed in the vmax_mv
+ * scale of the play info, where the drive level is
+ * (vmax_mv - 0x3fff) / 0x80: 0x5fff is half gain, 0x7fff full gain.
+ */
+#define AW86927_PRIMITIVE_VMAX_MIN		(0x5FFF)
+/*
+ * Amplitude bias for the composed-effect primitives, applied before the remap
+ * above.  A third of the full scale is enough to lift a quiet slider tick out
+ * of the dead zone without flattening the dynamics of a composition.
+ */
+#define AW86927_PRIMITIVE_MAG_BIAS		(0x2AAA)
 #define	AW86927_SYSINT_ERROR			(1 << 0)
 #define	AW86927_SYSINT_FF_AEI			(1 << 1)
 #define	AW86927_SYSINT_FF_AFI			(1 << 2)
@@ -248,6 +262,7 @@ struct aw86927 {
 	bool vdd_enabled;
 	int effect_type;
 	int effect_id;
+	int primitive_id;	/* last primitive id queried through sysfs */
 	int test_val;
 	int is_custom_wave;
 #endif
@@ -831,4 +846,6 @@ extern struct attribute_group aw86927_vibrator_attribute_group;
 extern int aw86927_parse_dt(struct aw86927 *aw86927, struct device *dev,
 		     struct device_node *np);
 extern int aw86927_check_qualify(struct aw86927 *aw86927);
+extern int aw86927_qcom_haptics_init(struct aw86927 *aw86927);
+extern void aw86927_qcom_haptics_exit(void);
 #endif

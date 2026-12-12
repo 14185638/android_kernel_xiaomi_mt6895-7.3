@@ -805,6 +805,11 @@ static int awinic_i2c_probe(struct i2c_client *i2c)
 			goto aw86927_destroy_ff;
 		}
 
+		rc = aw86927_qcom_haptics_init(awinic->aw86927);
+		if (rc)
+			aw_info("%s composed effects disabled: %d\n",
+				__func__, rc);
+
 	} else {
 		goto err_parse_dt;
 	}
@@ -819,6 +824,7 @@ static int awinic_i2c_probe(struct i2c_client *i2c)
 	return 0;
 
 err_rb:
+	aw86927_qcom_haptics_exit();
 aw86927_destroy_ff:
 	if (awinic->name == AW86927)
 		input_ff_destroy(awinic->aw86927->input_dev);
@@ -883,6 +889,7 @@ static void awinic_i2c_remove(struct i2c_client *i2c)
 		awinic->aw8697 = NULL;
 	} else if (awinic->name == AW86927) {
 		aw_err("%s remove aw86927\n", __func__);
+		aw86927_qcom_haptics_exit();
 		sysfs_remove_group(&i2c->dev.kobj,
 				   &aw86927_vibrator_attribute_group);
 

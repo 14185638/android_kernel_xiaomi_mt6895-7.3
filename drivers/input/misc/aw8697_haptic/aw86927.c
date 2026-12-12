@@ -3604,6 +3604,21 @@ static int aw86927_haptic_ram_vbat_comp(struct aw86927 *aw86927, bool flag)
 }
 
 
+/*
+ * Drive level (the value written to the gain register) for a vmax_mv.  The
+ * usable range starts at 0x1e and reaches full gain at 0x7fff; anything below
+ * 0x3fff lands on the minimum, which is why the composed-effect path remaps its
+ * amplitude before calling this.
+ */
+static int aw86927_effect_level(u16 vmax_mv)
+{
+	if (vmax_mv >= AW86927_STRONG_MAGNITUDE)
+		return 0x80;	/* 128, full gain */
+	if (vmax_mv <= AW86927_LIGHT_MAGNITUDE)
+		return 0x1E;	/* 30, minimum */
+	return max_t(int, (vmax_mv - AW86927_LIGHT_MAGNITUDE) / 0x80, 0x1E);
+}
+
 static int aw86927_haptic_effect_strength(struct aw86927 *aw86927)
 {
 	aw_dbg("%s enter\n", __func__);
@@ -3624,14 +3639,7 @@ static int aw86927_haptic_effect_strength(struct aw86927 *aw86927)
 		break;
 	}
 #else
-	if (aw86927->play.vmax_mv >= 0x7FFF)
-		aw86927->level = 0x80; /*128*/
-	else if (aw86927->play.vmax_mv <= 0x3FFF)
-		aw86927->level = 0x1E; /*30*/
-	else
-		aw86927->level = (aw86927->play.vmax_mv - 16383) / 128;
-	if (aw86927->level < 0x1E)
-		aw86927->level = 0x1E; /*30*/
+	aw86927->level = aw86927_effect_level(aw86927->play.vmax_mv);
 #endif
 
 	aw_info("%s: aw86927->level =0x%x\n", __func__, aw86927->level);
@@ -4400,6 +4408,194 @@ int aw86927_ram_init(struct aw86927 *aw86927)
 	return 0;
 }
 
+/*
+ * Time from the GO command until the chip has finished its auto-brake and is
+ * back in standby, in milliseconds, for the ten firmware waveforms.
+ *
+ * The samples themselves only last the 20..28 ms configured through
+ * mtk,wf-play-rate-us, but the brake that damps the LRA afterwards takes
+ * another 20..40 ms and is part of the felt effect.  The vibrator HAL's
+ * custom_data carries <effect-id, play-time-in-seconds,
+ * play-time-in-milliseconds> and the HAL expects the driver to fill the last
+ * two fields in; with a zero length the framework stops the effect a
+ * millisecond after starting it.  A stop that lands in the middle of the brake
+ * also leaves the chip stuck in its BRAKE state, so report the whole window and
+ * let the framework stop the effect only after the motor is at rest.
+ */
+static int aw86927_effect_length_ms(int effect_id)
+{
+	static const u16 lengths[] = { 46, 50, 63, 60, 56, 61, 57, 31, 61, 54 };
+
+	if (effect_id < 0 || effect_id >= ARRAY_SIZE(lengths))
+		return 0;
+	return lengths[effect_id];
+}
+
+/*
+ * A composition is a chain of primitives played back to back, and the HAL
+ * uses the length we report to decide when to start the next one.  Primitives
+ * are not effects: they are short ticks, so report the waveform time plus a
+ * small gap rather than the whole auto-brake window, otherwise a slider drag
+ * would trail the finger.  The gap keeps consecutive ticks distinguishable
+ * instead of summing into one continuous buzz.
+ */
+static int aw86927_primitive_length_ms(int waveform)
+{
+	static const u16 lengths[] = { 26, 29, 23, 21, 39, 21, 29, 18, 20, 23 };
+
+	if (waveform < 0 || waveform >= ARRAY_SIZE(lengths))
+		return 0;
+	return lengths[waveform];
+}
+
+/*
+ * Map the composite primitives of android.hardware.vibrator (CLICK, THUD,
+ * SPIN, QUICK_RISE, SLOW_RISE, QUICK_FALL, LIGHT_TICK, LOW_TICK) onto the
+ * firmware waveforms so the vibrator HAL can serve composed effects.  NOOP and
+ * unknown ids have no waveform and are rejected.
+ */
+static int aw86927_primitive_waveform(int primitive)
+{
+	switch (primitive) {
+	case 1:
+		return 0;	/* CLICK */
+	case 2:
+		return 1;	/* THUD */
+	case 3:
+		return 2;	/* SPIN */
+	case 4:
+		return 4;	/* QUICK_RISE */
+	case 5:
+		return 6;	/* SLOW_RISE */
+	case 6:
+		return 8;	/* QUICK_FALL */
+	case 7:
+		return 5;	/* LIGHT_TICK */
+	case 8:
+		/*
+		 * LOW_TICK would be waveform 7, but that one is damaged in the
+		 * firmware shipped for xaga (it sounds like chopped noise), and
+		 * the motor is faint enough that the lighter tick would not be
+		 * felt anyway.  Use the tick waveform for both.
+		 */
+		return 5;	/* LOW_TICK */
+	default:
+		return -1;	/* NOOP */
+	}
+}
+
+/*
+ * Floor of the composed-effect amplitude remap, in the vmax_mv scale of the
+ * play info.  The drive level the chip gets is (vmax_mv - 0x3fff) / 0x80, so
+ * the default puts the quietest primitive at half gain while the loudest one
+ * still reaches full gain.  Exposed so the mapping can be tuned by ear without
+ * a rebuild:
+ *   echo 0x6fff > /sys/module/haptic/parameters/primitive_vmax_min
+ */
+static int aw86927_primitive_vmax_min = AW86927_PRIMITIVE_VMAX_MIN;
+module_param_named(primitive_vmax_min, aw86927_primitive_vmax_min, int, 0644);
+MODULE_PARM_DESC(primitive_vmax_min,
+		 "vmax_mv floor for composed-effect primitives (0x3fff..0x7fff)");
+
+/*
+ * Amplitude bias added to the primitive amplitude before it is fed through the
+ * remap above, i.e. the whole curve is shifted up by this much of the 0..0x7fff
+ * range.  It keeps the shape (and the ordering) of a composition while making
+ * quiet primitives loud enough to be felt; 0x7fff pins everything at full gain.
+ */
+static int aw86927_primitive_mag_bias = AW86927_PRIMITIVE_MAG_BIAS;
+module_param_named(primitive_mag_bias, aw86927_primitive_mag_bias, int, 0644);
+MODULE_PARM_DESC(primitive_mag_bias,
+		 "amplitude bias for composed-effect primitives (0..0x7fff)");
+
+/*
+ * The Qualcomm vibrator HAL probes /sys/class/qcom-haptics/primitive_duration
+ * to decide whether the device supports composed effects: it opens the node,
+ * writes a composite primitive id and reads back the playback length in
+ * microseconds.  Exposing the node is what makes the stock HAL advertise
+ * CAP_COMPOSE_EFFECTS instead of leaving the framework to fall back to
+ * segmented on/off vibrations; the driver serves the primitives themselves
+ * through aw86927_primitive_waveform() when the HAL plays them.
+ */
+static struct aw86927 *aw86927_haptics_dev;
+static struct class *aw86927_haptics_class;
+
+static ssize_t primitive_duration_show(const struct class *class,
+				       const struct class_attribute *attr,
+				       char *buf)
+{
+	struct aw86927 *aw86927 = aw86927_haptics_dev;
+	int waveform, length_ms;
+
+	if (!aw86927)
+		return -ENODEV;
+	waveform = aw86927_primitive_waveform(aw86927->primitive_id);
+	length_ms = waveform < 0 ? 0 : aw86927_primitive_length_ms(waveform);
+	return sysfs_emit(buf, "%d\n", length_ms * 1000);
+}
+
+static ssize_t primitive_duration_store(const struct class *class,
+					const struct class_attribute *attr,
+					const char *buf, size_t count)
+{
+	struct aw86927 *aw86927 = aw86927_haptics_dev;
+	int id;
+
+	if (!aw86927)
+		return -ENODEV;
+	if (kstrtoint(buf, 0, &id))
+		return -EINVAL;
+	aw86927->primitive_id = id;
+	return count;
+}
+static CLASS_ATTR_RW(primitive_duration);
+
+int aw86927_qcom_haptics_init(struct aw86927 *aw86927)
+{
+	int ret;
+	int i;
+
+	/*
+	 * The vibrator HAL runs as the "system" user and opens the node
+	 * O_RDWR to write the primitive id, so the default 0644 is not
+	 * enough; sysfs keeps the file owned by root.
+	 */
+	class_attr_primitive_duration.attr.mode = 0666;
+
+	aw86927_haptics_class = class_create("qcom-haptics");
+	if (IS_ERR(aw86927_haptics_class))
+		return PTR_ERR(aw86927_haptics_class);
+
+	ret = class_create_file(aw86927_haptics_class,
+				&class_attr_primitive_duration);
+	if (ret) {
+		class_destroy(aw86927_haptics_class);
+		aw86927_haptics_class = NULL;
+		return ret;
+	}
+
+	aw86927_haptics_dev = aw86927;
+
+	/* Current composition mapping, in case this needs tuning. */
+	for (i = 1; i <= 8; i++)
+		dev_info(aw86927->dev, "primitive %d -> waveform %d (%dms)\n",
+			 i, aw86927_primitive_waveform(i),
+			 aw86927_primitive_length_ms(
+				 aw86927_primitive_waveform(i)));
+
+	return 0;
+}
+
+void aw86927_qcom_haptics_exit(void)
+{
+	if (!aw86927_haptics_class)
+		return;
+	class_remove_file(aw86927_haptics_class, &class_attr_primitive_duration);
+	class_destroy(aw86927_haptics_class);
+	aw86927_haptics_class = NULL;
+	aw86927_haptics_dev = NULL;
+}
+
 int aw86927_haptics_upload_effect(struct input_dev *dev,
 					struct ff_effect *effect,
 					struct ff_effect *old)
@@ -4409,6 +4605,8 @@ int aw86927_haptics_upload_effect(struct input_dev *dev,
 	s16 data[CUSTOM_DATA_LEN];
 	ktime_t rem;
 	s64 time_us;
+	u16 raw;
+	int length_ms = 0;
 	int ret;
 
 	/*for osc calibration*/
@@ -4460,51 +4658,121 @@ int aw86927_haptics_upload_effect(struct input_dev *dev,
 			return -EFAULT;
 		}
 
-		aw86927->effect_id = data[0];
 		aw_dbg("%s: aw86927->effect_id =%d\n",
-			 __func__, aw86927->effect_id);
+			 __func__, data[0]);
 		play->vmax_mv = effect->u.periodic.magnitude; /*vmax level*/
-
-		if (aw86927->effect_id < 0 ||
-			aw86927->effect_id > aw86927->info.effect_max) {
-			mutex_unlock(&aw86927->lock);
-			return 0;
-		}
 		aw86927->is_custom_wave = 0;
 
-		if (aw86927->effect_id < aw86927->info.effect_id_boundary) {
+		raw = (u16)data[0];
+		if (raw & AW86927_PRIMITIVE_ID_MASK) {
+			int waveform = aw86927_primitive_waveform(
+					raw & ~AW86927_PRIMITIVE_ID_MASK);
+			int mag = effect->u.periodic.magnitude;
+			int vmax_min;
+
+			if (waveform < 0) {
+				mutex_unlock(&aw86927->lock);
+				return -EINVAL;
+			}
+			aw86927->effect_id = waveform;
 			aw86927->activate_mode = AW86927_ACTIVATE_RAM_MODE;
-			aw_dbg("%s: aw86927->effect_id=%d , aw86927->activate_mode = %d\n",
-				__func__, aw86927->effect_id,
-				aw86927->activate_mode);
+			aw_dbg("%s: primitive %d -> effect_id=%d , aw86927->activate_mode = %d\n",
+				__func__, raw & ~AW86927_PRIMITIVE_ID_MASK,
+				aw86927->effect_id, aw86927->activate_mode);
+			length_ms = aw86927_primitive_length_ms(waveform);
 			/*second data*/
-			data[1] = aw86927->predefined[aw86927->effect_id].play_rate_us/1000000;
+			data[1] = length_ms / 1000;
 			/*millisecond data*/
-			data[2] = aw86927->predefined[aw86927->effect_id].play_rate_us/1000;
-		}
-		if (aw86927->effect_id >= aw86927->info.effect_id_boundary) {
-			aw86927->activate_mode = AW86927_ACTIVATE_RTP_MODE;
-			aw_dbg("%s: aw86927->effect_id=%d , aw86927->activate_mode = %d\n",
-				__func__, aw86927->effect_id,
-				aw86927->activate_mode);
-			/*second data*/
-			data[1] = 30;
-			/*millisecond data*/
-			data[2] = 0;
-		}
-		if (aw86927->effect_id == CUSTOME_WAVE_ID) {
-			aw86927->activate_mode = AW86927_ACTIVATE_RTP_MODE;
-			aw_dbg("%s: aw86927->effect_id=%d , aw86927->activate_mode = %d\n",
-				__func__, aw86927->effect_id,
-				aw86927->activate_mode);
-			/*second data*/
-			data[1] = 30;
-			/*millisecond data*/
-			data[2] = 0;
-			aw86927->is_custom_wave = 1;
-			rb_init();
+			data[2] = length_ms % 1000;
+
+			/*
+			 * Lift the composed-effect amplitude onto a higher
+			 * floor before it reaches the gain conversion.  The HAL
+			 * scales primitives linearly with the requested
+			 * amplitude, but aw86927_haptic_effect_strength() has a
+			 * wide dead zone at the bottom: everything below 0x3fff
+			 * ends up at the minimum drive level, so an ordinary
+			 * click and a slider tick both come out at the same weak
+			 * strength.  Bias the amplitude by aw86927_primitive_mag_bias
+			 * and map 0..0x7fff onto aw86927_primitive_vmax_min..0x7fff,
+			 * which keeps the dynamics of a composition but always
+			 * lands in the region that is actually felt.  Predefined
+			 * effects keep the stock curve.
+			 */
+			mag = clamp_val(mag, 0, AW86927_STRONG_MAGNITUDE);
+			mag = min_t(int, mag + clamp_val(aw86927_primitive_mag_bias,
+							 0,
+							 AW86927_STRONG_MAGNITUDE),
+				    AW86927_STRONG_MAGNITUDE);
+			vmax_min = clamp_val(aw86927_primitive_vmax_min,
+					     AW86927_LIGHT_MAGNITUDE,
+					     AW86927_STRONG_MAGNITUDE);
+			play->vmax_mv = vmax_min +
+				mag * (AW86927_STRONG_MAGNITUDE - vmax_min) /
+					AW86927_STRONG_MAGNITUDE;
+		} else {
+			aw86927->effect_id = raw;
+
+			if (aw86927->effect_id > aw86927->info.effect_max) {
+				mutex_unlock(&aw86927->lock);
+				return 0;
+			}
+
+			if (aw86927->effect_id <
+			    aw86927->info.effect_id_boundary) {
+				aw86927->activate_mode = AW86927_ACTIVATE_RAM_MODE;
+				aw_dbg("%s: aw86927->effect_id=%d , aw86927->activate_mode = %d\n",
+					__func__, aw86927->effect_id,
+					aw86927->activate_mode);
+				length_ms = aw86927_effect_length_ms(
+						aw86927->effect_id);
+				if (!length_ms)
+					length_ms = aw86927->predefined[
+						aw86927->effect_id].play_rate_us
+							/ 1000;
+				/*second data*/
+				data[1] = length_ms / 1000;
+				/*millisecond data*/
+				data[2] = length_ms % 1000;
+			}
+			if (aw86927->effect_id >=
+			    aw86927->info.effect_id_boundary) {
+				aw86927->activate_mode = AW86927_ACTIVATE_RTP_MODE;
+				aw_dbg("%s: aw86927->effect_id=%d , aw86927->activate_mode = %d\n",
+					__func__, aw86927->effect_id,
+					aw86927->activate_mode);
+				/*second data*/
+				data[1] = 30;
+				/*millisecond data*/
+				data[2] = 0;
+			}
+			if (aw86927->effect_id == CUSTOME_WAVE_ID) {
+				aw86927->activate_mode = AW86927_ACTIVATE_RTP_MODE;
+				aw_dbg("%s: aw86927->effect_id=%d , aw86927->activate_mode = %d\n",
+					__func__, aw86927->effect_id,
+					aw86927->activate_mode);
+				/*second data*/
+				data[1] = 30;
+				/*millisecond data*/
+				data[2] = 0;
+				aw86927->is_custom_wave = 1;
+				rb_init();
+			}
 		}
 
+		/*
+		 * Trace what the vibrator HAL asked for and what it was mapped
+		 * to, so the primitive-to-waveform mapping can be tuned by ear:
+		 * "primitive id=N wave=W" for the composed-effect route and
+		 * "effect id=N wave=W" for the predefined-effect route.
+		 */
+		dev_info(aw86927->dev, "%s: %s id=%d wave=%d len=%dms mag=%d vmax=0x%x level=%d\n",
+			 __func__,
+			 (raw & AW86927_PRIMITIVE_ID_MASK) ? "primitive" : "effect",
+			 raw & ~AW86927_PRIMITIVE_ID_MASK, aw86927->effect_id,
+			 data[1] * 1000 + data[2],
+			 effect->u.periodic.magnitude, play->vmax_mv,
+			 aw86927_effect_level(play->vmax_mv));
 
 		if (copy_to_user(effect->u.periodic.custom_data, data,
 			sizeof(s16) * CUSTOM_DATA_LEN)) {
@@ -4532,8 +4800,11 @@ int aw86927_haptics_playback(struct input_dev *dev, int effect_id,
 	if (aw86927->osc_cali_run != 0)
 		return 0;
 
-	if (val > 0)
+	if (val > 0) {
+		dev_info(aw86927->dev, "%s: play effect_id=%d mode=%d\n",
+			 __func__, aw86927->effect_id, aw86927->activate_mode);
 		aw86927->state = 1;
+	}
 	if (val <= 0)
 		aw86927->state = 0;
 	pm_relax(aw86927->dev);

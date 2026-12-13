@@ -449,44 +449,58 @@ static int mtk_cam_compat_subdev_s_selection(struct file *file,
 	return ret;
 }
 
-static int mtk_cam_compat_subdev_s_interval(struct file *file,
-					    unsigned long arg)
+/*
+ * The HAL stores the frame-interval TRY marker in reserved[0] instead of
+ * setting @which, and 7.3 moved reserved[0] into @stream and reserved[1] into
+ * @which, so the payload sits two slots too low.  Shift it back and carry the
+ * marker over to @which, exactly like the 5.10 core did.
+ */
+static void mtk_cam_compat_legacy_interval(struct v4l2_subdev_frame_interval *fi)
+{
+	u32 first = fi->stream;	/* reserved[0] of the 5.10 ABI */
+	u32 second = fi->which;	/* reserved[1] of the 5.10 ABI */
+	u32 which = fi->which;
+	int i;
+
+	if (first == V4L2_SUBDEV_FORMAT_TRY)
+		which = V4L2_SUBDEV_FORMAT_TRY;
+
+	fi->stream = 0;
+	for (i = ARRAY_SIZE(fi->reserved) - 1; i > 1; i--)
+		fi->reserved[i] = fi->reserved[i - 2];
+	fi->reserved[1] = second;
+	fi->reserved[0] = first;
+	fi->which = which;
+}
+
+/*
+ * Both directions need the translation: the 7.3 core forces @which to
+ * V4L2_SUBDEV_FORMAT_ACTIVE unless the client negotiated
+ * V4L2_SUBDEV_CLIENT_CAP_INTERVAL_USES_WHICH, so on the get path the sensor
+ * would report the interval of the *current* mode instead of the pending one
+ * the HAL asked about.  That number feeds mtk_cam_resource.sensor_res and a
+ * mismatch makes the HAL's tryBuild fail (MIUI camera video mode aborts the
+ * whole camerahalserver).
+ */
+static int mtk_cam_compat_subdev_interval(struct file *file, unsigned int cmd,
+					  unsigned long arg)
 {
 	struct video_device *vdev = video_devdata(file);
 	struct v4l2_subdev *sd = vdev_to_v4l2_subdev(vdev);
 	struct v4l2_subdev_fh *subdev_fh = to_v4l2_subdev_fh(file_to_v4l2_fh(file));
 	struct v4l2_subdev_state *state;
 	struct v4l2_subdev_frame_interval fi;
-	bool streams;
-	u32 which;
-	int i, ret;
+	bool set = cmd == VIDIOC_SUBDEV_S_FRAME_INTERVAL;
+	int ret;
 
 	if (copy_from_user(&fi, (void __user *)arg, sizeof(fi)))
 		return -EFAULT;
 
-	streams = mtk_cam_compat_client_caps(subdev_fh) &
-		  V4L2_SUBDEV_CLIENT_CAP_STREAMS;
+	if (!(mtk_cam_compat_client_caps(subdev_fh) &
+	      V4L2_SUBDEV_CLIENT_CAP_STREAMS))
+		mtk_cam_compat_legacy_interval(&fi);
 
-	if (!streams) {
-		u32 first = fi.stream;	/* reserved[0] of the 5.10 ABI */
-		u32 second = fi.which;	/* reserved[1] of the 5.10 ABI */
-
-		/* The HAL stores the try marker in reserved[0] instead of
-		 * setting @which; carry it over.
-		 */
-		which = fi.which;
-		if (first == V4L2_SUBDEV_FORMAT_TRY)
-			which = V4L2_SUBDEV_FORMAT_TRY;
-
-		fi.stream = 0;
-		for (i = ARRAY_SIZE(fi.reserved) - 1; i > 1; i--)
-			fi.reserved[i] = fi.reserved[i - 2];
-		fi.reserved[1] = second;
-		fi.reserved[0] = first;
-		fi.which = which;
-	}
-
-	if (fi.which != V4L2_SUBDEV_FORMAT_TRY &&
+	if (set && fi.which != V4L2_SUBDEV_FORMAT_TRY &&
 	    test_bit(V4L2_FL_SUBDEV_RO_DEVNODE, &vdev->flags))
 		return -EPERM;
 
@@ -494,7 +508,10 @@ static int mtk_cam_compat_subdev_s_interval(struct file *file,
 
 	if (state)
 		v4l2_subdev_lock_state(state);
-	ret = v4l2_subdev_call(sd, pad, set_frame_interval, state, &fi);
+	if (set)
+		ret = v4l2_subdev_call(sd, pad, set_frame_interval, state, &fi);
+	else
+		ret = v4l2_subdev_call(sd, pad, get_frame_interval, state, &fi);
 	if (state)
 		v4l2_subdev_unlock_state(state);
 
@@ -512,8 +529,9 @@ static long mtk_cam_subdev_ioctl(struct file *file, unsigned int cmd,
 		return mtk_cam_compat_subdev_s_fmt(file, arg);
 	case VIDIOC_SUBDEV_S_SELECTION:
 		return mtk_cam_compat_subdev_s_selection(file, arg);
+	case VIDIOC_SUBDEV_G_FRAME_INTERVAL:
 	case VIDIOC_SUBDEV_S_FRAME_INTERVAL:
-		return mtk_cam_compat_subdev_s_interval(file, arg);
+		return mtk_cam_compat_subdev_interval(file, cmd, arg);
 	default:
 		return mtk_cam_subdev_orig_fops->unlocked_ioctl(file, cmd, arg);
 	}

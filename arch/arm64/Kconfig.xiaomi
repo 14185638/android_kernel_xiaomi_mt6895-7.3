@@ -24,6 +24,12 @@ config TARGET_PRODUCT_XAGA
 	help
 	Product Name Xaga.
 
+config TARGET_PRODUCT_PEARL
+	bool "Product Name Pearl"
+	default n
+	help
+	Product Name Pearl.
+
 config BUILD_PRODUCT_NAME
 	string "Product Name"
 	help

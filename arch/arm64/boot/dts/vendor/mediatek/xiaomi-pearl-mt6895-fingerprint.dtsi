@@ -1,0 +1,74 @@
+/* Reconstructed from pearl stock dtbo_a */
+&spi3 {
+	#address-cells = <0x01>;
+	#size-cells = <0x00>;
+
+	fingerprint@0 {
+		compatible = "fpc,fpc1022";
+		reg = <0x00>;
+		spi-max-frequency = <0x7a1200>;
+		vibr-supply = <&mt6368_vibr>;
+		power-type = <0x01>;
+		status = "okay";
+		pinctrl-names = "default", "reset_high", "reset_low", "eint_init", "spi_cs";
+		pinctrl-0 = <&fingerprints_default>;
+		pinctrl-1 = <&fingerprints_reset_high>;
+		pinctrl-2 = <&fingerprints_reset_low>;
+		pinctrl-3 = <&fingerprints_eint_init>;
+		pinctrl-4 = <&fingerprints_spi_cs>;
+		fpc,gpio_irq = <&pio 0x88 0x00>;
+		interrupt-parent = <&pio>;
+		interrupts = <0x88 0x01 0x88 0x00>;
+	};
+};
+
+&fingerprint {
+	pinctrl-names = "default", "reset_high", "reset_low", "eint_init", "spi_cs";
+	pinctrl-0 = <&fingerprints_default>;
+	pinctrl-1 = <&fingerprints_reset_high>;
+	pinctrl-2 = <&fingerprints_reset_low>;
+	pinctrl-3 = <&fingerprints_eint_init>;
+	pinctrl-4 = <&fingerprints_spi_cs>;
+	fpc,gpio_irq = <&pio 0x88 0x00>;
+	interrupt-parent = <&pio>;
+	interrupts = <0x88 0x01 0x88 0x00>;
+	status = "okay";
+};
+
+&pio {
+	fingerprints_default: state_default {
+	};
+
+	fingerprints_reset_high: state_reset_high {
+		pins_cmd_dat {
+			pinmux = <0xd800>;
+			slew-rate = <0x01>;
+			output-high;
+		};
+	};
+
+	fingerprints_reset_low: state_reset_low {
+		pins_cmd_dat {
+			pinmux = <0xd800>;
+			slew-rate = <0x01>;
+			output-low;
+		};
+	};
+
+	fingerprints_eint_init: state_eint_init {
+		pins_cmd_dat {
+			pinmux = <0x8800>;
+			slew-rate = <0x00>;
+			bias-pull-up = <0x66>;
+			input-schmitt-enable;
+		};
+	};
+
+	fingerprints_spi_cs: state_spi_cs {
+		pins_cmd_dat {
+			pinmux = <0xda01>;
+			slew-rate = <0x00>;
+			bias-disable;
+		};
+	};
+};

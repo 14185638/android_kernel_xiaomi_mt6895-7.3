@@ -16,7 +16,8 @@
 #include <linux/slab.h>
 #include <linux/mm.h>
 #include <linux/module.h>
-#include <linux/tee_drv.h>
+#include <linux/panic_notifier.h>
+#include <linux/tee_core.h>
 #include <linux/errno.h>
 #include <linux/io.h>
 #include <linux/types.h>

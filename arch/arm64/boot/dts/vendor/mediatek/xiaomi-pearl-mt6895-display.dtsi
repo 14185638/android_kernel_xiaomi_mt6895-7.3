@@ -1,0 +1,161 @@
+/* Reconstructed from pearl stock dtbo_a */
+&mtk_leds {
+	compatible = "mediatek,disp-leds";
+
+	backlight {
+		label = "lcd-backlight";
+		led_mode = <0x04>;
+		max-brightness = <0xfff>;
+		max-hw-brightness = <0xfff>;
+		default-state = "half";
+		factory-max-brightness = <0x7ff>;
+		factory-max-hw-brightness = <0x7ff>;
+	};
+};
+
+&i2c6 {
+	gate_ic: gate_ic@11 {
+		compatible = "mediatek,MI_I2C_LCD_BIAS";
+		label = "lcd-backlight";
+		pwm_config = <0x00 0x01 0x00 0x00 0x00>;
+		reg = <0x11>;
+		id = <0x06>;
+		status = "okay";
+	};
+};
+
+&mt6368_vrf18_aif {
+	regulator-min-microvolt = <0x1b7740>;
+	regulator-max-microvolt = <0x1b7740>;
+};
+
+&pio {
+	mtkfb_pins_lcm_rst_out1_gpio: lcm_rst_out1_gpio {
+		pins_cmd_dat {
+			pinmux = <0x2900>;
+			slew-rate = <0x01>;
+			output-high;
+		};
+	};
+
+	mtkfb_pins_lcm_rst_out0_gpio: lcm_rst_out0_gpio {
+		pins_cmd_dat {
+			pinmux = <0x2900>;
+			slew-rate = <0x01>;
+			output-low;
+		};
+	};
+
+	mtkfb_pins_lcm_dsi_te: lcm_dsi_te {
+		pins_cmd_dat {
+			pinmux = <0x2801>;
+		};
+	};
+
+	mtkfb_pins_lcm_dvdd_en1: lcm_dvdd_en1_gpio {
+		pins_cmd_dat {
+			pinmux = <0x300>;
+			slew-rate = <0x01>;
+			output-high;
+		};
+	};
+
+	mtkfb_pins_lcm_dvdd_en0: lcm_dvdd_en0_gpio {
+		pins_cmd_dat {
+			pinmux = <0x300>;
+			slew-rate = <0x01>;
+			output-low;
+		};
+	};
+
+	mtkfb_pins_lcm_cam_en1: lcm_cam_en1_gpio {
+		pins_cmd_dat {
+			pinmux = <0x9e00>;
+			slew-rate = <0x01>;
+			output-high;
+		};
+	};
+
+	mtkfb_pins_lcm_cam_en0: lcm_cam_en0_gpio {
+		pins_cmd_dat {
+			pinmux = <0x9e00>;
+			slew-rate = <0x01>;
+			output-low;
+		};
+	};
+
+	mtkfb_pins_lcm_err_flag: lcm_err_flag {
+		pins_cmd_dat {
+			pinmux = <0x100>;
+			slew-rate = <0x00>;
+			bias-pull-up = <0x0b>;
+			input-enable;
+		};
+	};
+};
+
+&mtkfb {
+	pinctrl-names = "lcm_rst_out1_gpio", "lcm_rst_out0_gpio", "mode_te_te", "lcm_dvdd_en1_gpio", "lcm_dvdd_en0_gpio", "lcm_cam_en1_gpio", "lcm_cam_en0_gpio", "err_flag_init";
+	pinctrl-0 = <&mtkfb_pins_lcm_rst_out1_gpio>;
+	pinctrl-1 = <&mtkfb_pins_lcm_rst_out0_gpio>;
+	pinctrl-2 = <&mtkfb_pins_lcm_dsi_te>;
+	pinctrl-3 = <&mtkfb_pins_lcm_dvdd_en1>;
+	pinctrl-4 = <&mtkfb_pins_lcm_dvdd_en0>;
+	pinctrl-5 = <&mtkfb_pins_lcm_cam_en1>;
+	pinctrl-6 = <&mtkfb_pins_lcm_cam_en0>;
+	pinctrl-7 = <&mtkfb_pins_lcm_err_flag>;
+	status = "okay";
+};
+
+&dispsys_config {
+	pinctrl-names = "lcm_rst_out1_gpio", "lcm_rst_out0_gpio", "mode_te_te", "lcm_dvdd_en1_gpio", "lcm_dvdd_en0_gpio", "err_flag_init";
+	pinctrl-0 = <&mtkfb_pins_lcm_rst_out1_gpio>;
+	pinctrl-1 = <&mtkfb_pins_lcm_rst_out0_gpio>;
+	pinctrl-2 = <&mtkfb_pins_lcm_dsi_te>;
+	pinctrl-3 = <&mtkfb_pins_lcm_dvdd_en1>;
+	pinctrl-4 = <&mtkfb_pins_lcm_dvdd_en0>;
+	pinctrl-5 = <&mtkfb_pins_lcm_cam_en1>;
+	pinctrl-6 = <&mtkfb_pins_lcm_cam_en0>;
+	pinctrl-7 = <&mtkfb_pins_lcm_err_flag>;
+	status = "okay";
+};
+
+&dsi0 {
+	status = "okay";
+	#address-cells = <0x01>;
+	#size-cells = <0x00>;
+
+	panel1@0 {
+		compatible = "l16s_36_02_0a_dsc_vdo,lcm";
+		reg = <0x00>;
+		reset-gpios = <&pio 0x29 0x00>;
+		dvdd-gpios = <&pio 0x76 0x00>;
+		cam-gpios = <&pio 0x9e 0x00>;
+		leden-gpios = <&pio 0xd7 0x00>;
+		vrf18-supply = <&mt6368_vrf18_aif>;
+		mi,esd-err-irq-gpio = <&pio 0x01 0x2002>;
+		pinctrl-names = "default";
+
+		port {
+			panel_in1: endpoint {
+				remote-endpoint = <&dsi_out>;
+			};
+		};
+	};
+
+	ports {
+		port {
+			dsi_out: endpoint {
+				remote-endpoint = <&panel_in1>;
+			};
+		};
+	};
+};
+
+&disp_aal0 {
+	mtk_dre30_support = <0x01>;
+};
+
+&disp_aal1 {
+	mtk_dre30_support = <0x01>;
+};

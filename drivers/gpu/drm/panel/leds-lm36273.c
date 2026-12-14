@@ -606,8 +606,7 @@ int lm36273_brightness_set(int level)
 }
 EXPORT_SYMBOL(lm36273_brightness_set);
 
-static int lm36273_probe(struct i2c_client *client,
-			const struct i2c_device_id *id)
+static int lm36273_probe(struct i2c_client *client)
 {
 	pr_info("lm36273_probe: %s\n", client->name);
 	g_lm36273_led.client = client;
@@ -617,11 +616,9 @@ static int lm36273_probe(struct i2c_client *client,
 	return 0;
 }
 
-static int lm36273_remove(struct i2c_client *client)
+static void lm36273_remove(struct i2c_client *client)
 {
 	i2c_unregister_device(client);
-
-	return 0;
 }
 
 static const struct i2c_device_id lm36273_id[] = {

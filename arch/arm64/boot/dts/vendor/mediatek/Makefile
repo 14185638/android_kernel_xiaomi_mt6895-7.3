@@ -13,5 +13,6 @@ dtb-$(CONFIG_ARCH_MEDIATEK) += \
 # Linux 7.3 expects overlays as .dtso and builds them through dtb-y; the MTK
 # vendor overlays are plain .dts, see scripts/Makefile.dtbs for the extra rule.
 dtb-$(CONFIG_TARGET_PRODUCT_XAGA) += xaga.dtbo
+dtb-$(CONFIG_TARGET_PRODUCT_PEARL) += pearl.dtbo
 dtb-$(CONFIG_TARGET_PRODUCT_PLATO) += plato.dtbo
 dtb-$(CONFIG_TARGET_PRODUCT_ARISTOTLE) += aristotle.dtbo

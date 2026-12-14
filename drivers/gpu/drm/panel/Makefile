@@ -177,7 +177,7 @@ obj-$(CONFIG_DRM_PANEL_ALPHA_SAMSUNG_S6E3HAE_CMD_120HZ) += panel-alpha-samsung-s
 obj-$(CONFIG_DRM_PANEL_L12A_36_02_0B_DSC_CMD) += panel-l12a-36-02-0b-dsc-cmd.o
 obj-$(CONFIG_DRM_PANEL_L12A_42_02_0A_DSC_CMD) += panel-l12a-42-02-0a-dsc-cmd.o
 # XAGA-STALE obj-$(CONFIG_DRM_PANEL_M9_42_02_0A_DSC_CMD) += panel-m9-42-02-0a-dsc-cmd.o
-# XAGA-STALE obj-$(CONFIG_DRM_PANEL_L16S_36_02_0A_DSC_VDO) += panel-l16s-36-02-0a-dsc-vdo.o
+obj-$(CONFIG_DRM_PANEL_L16S_36_02_0A_DSC_VDO) += panel-l16s-36-02-0a-dsc-vdo.o
 obj-$(CONFIG_DRM_PANEL_M12A_36_02_0A_DSC_CMD) += panel-m12a-36-02-0a-dsc-cmd.o
 # XAGA-STALE obj-$(CONFIG_DRM_PANEL_M12A_42_02_0B_DSC_CMD) += panel-m12a-42-02-0b-dsc-cmd.o
 

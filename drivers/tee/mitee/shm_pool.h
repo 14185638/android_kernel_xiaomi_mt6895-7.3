@@ -17,8 +17,8 @@
 #ifndef SHM_POOL_H
 #define SHM_POOL_H
 
-#include <linux/tee_drv.h>
+#include <linux/tee_core.h>
 
-struct tee_shm_pool_mgr *optee_shm_pool_alloc_pages(void);
+struct tee_shm_pool *optee_shm_pool_alloc_pages(void);
 
 #endif

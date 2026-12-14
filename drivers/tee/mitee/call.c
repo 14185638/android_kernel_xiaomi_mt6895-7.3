@@ -18,7 +18,7 @@
 #include <linux/errno.h>
 #include <linux/mm.h>
 #include <linux/slab.h>
-#include <linux/tee_drv.h>
+#include <linux/tee_core.h>
 #include <linux/types.h>
 #include <linux/uaccess.h>
 #include "optee_private.h"
@@ -232,8 +232,7 @@ static struct tee_shm *get_msg_arg(struct tee_context *ctx, size_t num_params,
 	struct tee_shm *shm;
 	struct optee_msg_arg *ma;
 
-	shm = tee_shm_alloc(ctx, OPTEE_MSG_GET_ARG_SIZE(num_params),
-			    TEE_SHM_MAPPED);
+	shm = tee_shm_alloc_priv_buf(ctx, OPTEE_MSG_GET_ARG_SIZE(num_params));
 	if (IS_ERR(shm))
 		return shm;
 
@@ -615,15 +614,17 @@ static bool is_normal_memory(pgprot_t p)
 #endif
 }
 
-static int __check_mem_type(struct vm_area_struct *vma, unsigned long end)
+static int __check_mem_type(struct mm_struct *mm, unsigned long start,
+			    unsigned long end)
 {
-	while (vma && is_normal_memory(vma->vm_page_prot)) {
-		if (vma->vm_end >= end)
-			return 0;
-		vma = vma->vm_next;
-	}
+	struct vm_area_struct *vma;
+	VMA_ITERATOR(vmi, mm, start);
 
-	return -EINVAL;
+	for_each_vma_range(vmi, vma, end) {
+		if (!is_normal_memory(vma->vm_page_prot))
+			return -EINVAL;
+	}
+	return 0;
 }
 
 static int check_mem_type(unsigned long start, size_t num_pages)
@@ -631,16 +632,11 @@ static int check_mem_type(unsigned long start, size_t num_pages)
 	struct mm_struct *mm = current->mm;
 	int rc;
 
-	/*
-	 * Allow kernel address to register with OP-TEE as kernel
-	 * pages are configured as normal memory only.
-	 */
-	if (virt_addr_valid(start))
+	if (virt_addr_valid((void *)start))
 		return 0;
 
 	down_read(&mm->mmap_lock);
-	rc = __check_mem_type(find_vma(mm, start),
-			      start + num_pages * PAGE_SIZE);
+	rc = __check_mem_type(mm, start, start + num_pages * PAGE_SIZE);
 	up_read(&mm->mmap_lock);
 
 	return rc;

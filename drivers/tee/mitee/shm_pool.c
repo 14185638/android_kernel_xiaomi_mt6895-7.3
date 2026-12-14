@@ -17,70 +17,47 @@
 #include <linux/dma-buf.h>
 #include <linux/genalloc.h>
 #include <linux/slab.h>
-#include <linux/tee_drv.h>
+#include <linux/tee_core.h>
 #include "optee_private.h"
 #include "optee_smc.h"
 #include "shm_pool.h"
 
-static int pool_op_alloc(struct tee_shm_pool_mgr *poolm,
-			 struct tee_shm *shm, size_t size)
+static int mitee_pool_alloc(struct tee_shm_pool *pool,
+			    struct tee_shm *shm, size_t size, size_t align)
 {
-	unsigned int order = get_order(size);
-	struct page *page;
-	int rc = 0;
+	if (shm->flags & TEE_SHM_PRIV)
+		return tee_dyn_shm_alloc_helper(shm, size, align, NULL);
 
-	page = alloc_pages(GFP_KERNEL | __GFP_ZERO, order);
-	if (!page)
-		return -ENOMEM;
-
-	shm->kaddr = page_address(page);
-	shm->paddr = page_to_phys(page);
-	shm->size = PAGE_SIZE << order;
-
-	if (shm->flags & TEE_SHM_DMA_BUF) {
-		shm->flags |= TEE_SHM_REGISTER;
-		rc = optee_shm_register(shm->ctx, shm, &page, 1 << order,
-					(unsigned long)shm->kaddr);
-	}
-
-	return rc;
+	return tee_dyn_shm_alloc_helper(shm, size, align, optee_shm_register);
 }
 
-static void pool_op_free(struct tee_shm_pool_mgr *poolm,
-			 struct tee_shm *shm)
+static void mitee_pool_free(struct tee_shm_pool *pool,
+			    struct tee_shm *shm)
 {
-	if (shm->flags & TEE_SHM_DMA_BUF)
-		optee_shm_unregister(shm->ctx, shm);
-
-	free_pages((unsigned long)shm->kaddr, get_order(shm->size));
-	shm->kaddr = NULL;
+	if (shm->flags & TEE_SHM_PRIV)
+		tee_dyn_shm_free_helper(shm, NULL);
+	else
+		tee_dyn_shm_free_helper(shm, optee_shm_unregister);
 }
 
-static void pool_op_destroy_poolmgr(struct tee_shm_pool_mgr *poolm)
+static void mitee_pool_destroy(struct tee_shm_pool *pool)
 {
-	kfree(poolm);
+	kfree(pool);
 }
 
-static const struct tee_shm_pool_mgr_ops pool_ops = {
-	.alloc = pool_op_alloc,
-	.free = pool_op_free,
-	.destroy_poolmgr = pool_op_destroy_poolmgr,
+static const struct tee_shm_pool_ops mitee_pool_ops = {
+	.alloc = mitee_pool_alloc,
+	.free = mitee_pool_free,
+	.destroy_pool = mitee_pool_destroy,
 };
 
-/**
- * optee_shm_pool_alloc_pages() - create page-based allocator pool
- *
- * This pool is used when OP-TEE supports dymanic SHM. In this case
- * command buffers and such are allocated from kernel's own memory.
- */
-struct tee_shm_pool_mgr *optee_shm_pool_alloc_pages(void)
+struct tee_shm_pool *optee_shm_pool_alloc_pages(void)
 {
-	struct tee_shm_pool_mgr *mgr = kzalloc(sizeof(*mgr), GFP_KERNEL);
+	struct tee_shm_pool *pool = kzalloc(sizeof(*pool), GFP_KERNEL);
 
-	if (!mgr)
+	if (!pool)
 		return ERR_PTR(-ENOMEM);
 
-	mgr->ops = &pool_ops;
-
-	return mgr;
+	pool->ops = &mitee_pool_ops;
+	return pool;
 }

@@ -18,7 +18,7 @@
 
 #include <linux/arm-smccc.h>
 #include <linux/semaphore.h>
-#include <linux/tee_drv.h>
+#include <linux/tee_core.h>
 #include <linux/types.h>
 #include <linux/notifier.h>
 #include "optee_msg.h"

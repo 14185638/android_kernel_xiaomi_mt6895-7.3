@@ -363,7 +363,7 @@ int iio_trigger_buffer_setup(struct iio_dev *indio_dev,
             indio_dev,
             "%s_consumer%d",
             indio_dev->name,
-            indio_dev->id);
+            iio_device_id(indio_dev));
     if (indio_dev->pollfunc == NULL) {
         ret = -ENOMEM;
         goto error_kfifo_free;

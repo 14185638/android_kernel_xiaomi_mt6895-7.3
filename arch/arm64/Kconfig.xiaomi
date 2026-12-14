@@ -30,6 +30,12 @@ config TARGET_PRODUCT_PEARL
 	help
 	Product Name Pearl.
 
+config TARGET_PRODUCT_YUECHU
+	bool "Product Name Yuechu"
+	default n
+	help
+	Product Name Yuechu.
+
 config BUILD_PRODUCT_NAME
 	string "Product Name"
 	help

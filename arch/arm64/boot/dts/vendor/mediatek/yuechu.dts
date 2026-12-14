@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: GPL-2.0
+#include "mediatek/yuechu-mt6895.dtsi"
+#include "cust/yuechu.dtsi"

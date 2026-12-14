@@ -14,5 +14,6 @@ dtb-$(CONFIG_ARCH_MEDIATEK) += \
 # vendor overlays are plain .dts, see scripts/Makefile.dtbs for the extra rule.
 dtb-$(CONFIG_TARGET_PRODUCT_XAGA) += xaga.dtbo
 dtb-$(CONFIG_TARGET_PRODUCT_PEARL) += pearl.dtbo
+dtb-$(CONFIG_TARGET_PRODUCT_YUECHU) += yuechu.dtbo
 dtb-$(CONFIG_TARGET_PRODUCT_PLATO) += plato.dtbo
 dtb-$(CONFIG_TARGET_PRODUCT_ARISTOTLE) += aristotle.dtbo

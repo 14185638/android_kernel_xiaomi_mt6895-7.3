@@ -4,6 +4,8 @@
  */
 #define GOODIX_DRM_INTERFACE_WA
 #include <linux/device.h>
+#include <linux/platform_device.h>
+#include <linux/pinctrl/consumer.h>
 #include <linux/mutex.h>
 #include <linux/io.h>
 #include <linux/gpio.h>

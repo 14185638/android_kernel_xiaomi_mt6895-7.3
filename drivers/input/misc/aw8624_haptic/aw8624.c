@@ -26,6 +26,7 @@
 #include <linux/debugfs.h>
 #include <linux/miscdevice.h>
 #include <linux/platform_device.h>
+#include <linux/pinctrl/consumer.h>
 #include <asm/uaccess.h>
 #include <linux/syscalls.h>
 #include <linux/power_supply.h>
@@ -385,7 +386,7 @@ static int aw8624_rtp_update(struct aw8624 *aw8624)
 {
 	pr_info("%s: enter\n", __func__);
 
-	return request_firmware_nowait(THIS_MODULE, FW_ACTION_HOTPLUG,
+	return request_firmware_nowait(THIS_MODULE, FW_ACTION_UEVENT,
 				       aw8624_rtp_name[aw8624->rtp_file_num],
 				       aw8624->dev, GFP_KERNEL, aw8624,
 				       aw8624_rtp_loaded);
@@ -554,7 +555,7 @@ static int aw8624_ram_update(struct aw8624 *aw8624)
 {
 	aw8624->ram_init = 0;
 	aw8624->rtp_init = 0;
-	return request_firmware_nowait(THIS_MODULE, FW_ACTION_HOTPLUG,
+	return request_firmware_nowait(THIS_MODULE, FW_ACTION_UEVENT,
 				       aw8624_ram_name, aw8624->dev, GFP_KERNEL,
 				       aw8624, aw8624_ram_loaded);
 }
@@ -2236,9 +2237,9 @@ static int aw8624_haptic_init(struct aw8624 *aw8624)
 	aw8624->haptic_audio.delay_val = 1;
 	aw8624->haptic_audio.timer_val = 21318;
 
-	hrtimer_init(&aw8624->haptic_audio.timer, CLOCK_MONOTONIC,
-		     HRTIMER_MODE_REL);
-	aw8624->haptic_audio.timer.function = aw8624_haptic_audio_timer_func;
+	hrtimer_setup(&aw8624->haptic_audio.timer,
+		      aw8624_haptic_audio_timer_func, CLOCK_MONOTONIC,
+		      HRTIMER_MODE_REL);
 	INIT_WORK(&aw8624->haptic_audio.work, aw8624_haptic_audio_work_routine);
 
 	mutex_init(&aw8624->haptic_audio.lock);
@@ -2443,8 +2444,8 @@ static int aw8624_vibrator_init(struct aw8624 *aw8624)
 {
 	pr_info("%s: enter\n", __func__);
 
-	hrtimer_init(&aw8624->timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-	aw8624->timer.function = aw8624_vibrator_timer_func;
+	hrtimer_setup(&aw8624->timer, aw8624_vibrator_timer_func,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	INIT_WORK(&aw8624->vibrator_work, aw8624_vibrator_work_routine);
 	INIT_WORK(&aw8624->rtp_work, aw8624_rtp_work_routine);
 
@@ -4335,7 +4336,7 @@ static struct attribute_group aw8624_vibrator_attribute_group = {
  *
  ******************************************************/
 static int
-aw8624_i2c_probe(struct i2c_client *i2c, const struct i2c_device_id *id)
+aw8624_i2c_probe(struct i2c_client *i2c)
 {
 	struct aw8624 *aw8624;
 	struct input_dev *input_dev;
@@ -4425,7 +4426,7 @@ aw8624_i2c_probe(struct i2c_client *i2c, const struct i2c_device_id *id)
 
 	if (gpio_is_valid(aw8624->irq_gpio)) {
 		ret = devm_gpio_request_one(&i2c->dev, aw8624->irq_gpio,
-					    GPIOF_DIR_IN, "aw8624_int");
+					    GPIOF_IN, "aw8624_int");
 		if (ret) {
 			dev_err(&i2c->dev, "%s: int request failed\n",
 				__func__);
@@ -4463,11 +4464,10 @@ aw8624_i2c_probe(struct i2c_client *i2c, const struct i2c_device_id *id)
 		pr_err("%s: aw8624_irq failed.\n", __func__);
 	}
 
-	hrtimer_init(&aw8624->stop_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-	aw8624->stop_timer.function = qti_hap_stop_timer;
-	hrtimer_init(&aw8624->hap_disable_timer, CLOCK_MONOTONIC,
-		     HRTIMER_MODE_REL);
-	aw8624->hap_disable_timer.function = qti_hap_disable_timer;
+	hrtimer_setup(&aw8624->stop_timer, qti_hap_stop_timer, CLOCK_MONOTONIC,
+		      HRTIMER_MODE_REL);
+	hrtimer_setup(&aw8624->hap_disable_timer, qti_hap_disable_timer,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 
 	input_dev->name = "aw8624_haptic";
 	input_set_drvdata(input_dev, aw8624);
@@ -4538,11 +4538,7 @@ destroy_ff:
 	input_ff_destroy(aw8624->input_dev);
 err_irq:
 err_id:
-	if (gpio_is_valid(aw8624->irq_gpio))
-		devm_gpio_free(&i2c->dev, aw8624->irq_gpio);
 err_irq_gpio_request:
-	if (gpio_is_valid(aw8624->reset_gpio))
-		devm_gpio_free(&i2c->dev, aw8624->reset_gpio);
 err_reset_gpio_request:
 err_parse_dt:
 	device_init_wakeup(aw8624->dev, false);
@@ -4561,10 +4557,6 @@ static void aw8624_i2c_remove(struct i2c_client *i2c)
 
 	devm_free_irq(&i2c->dev, gpio_to_irq(aw8624->irq_gpio), aw8624);
 
-	if (gpio_is_valid(aw8624->irq_gpio))
-		devm_gpio_free(&i2c->dev, aw8624->irq_gpio);
-	if (gpio_is_valid(aw8624->reset_gpio))
-		devm_gpio_free(&i2c->dev, aw8624->reset_gpio);
 	if (aw8624 != NULL) {
 		flush_workqueue(aw8624->work_queue);
 		destroy_workqueue(aw8624->work_queue);

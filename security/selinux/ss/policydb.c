@@ -2860,7 +2860,7 @@ int policydb_read(struct policydb *p, struct policy_file *fp)
 	}
 	p->reject_unknown = !!(le32_to_cpu(buf[1]) & REJECT_UNKNOWN);
 	p->allow_unknown = !!(le32_to_cpu(buf[1]) & ALLOW_UNKNOWN);
-#ifdef CONFIG_TARGET_PRODUCT_PEARL
+#if defined(CONFIG_TARGET_PRODUCT_PEARL) || defined(CONFIG_TARGET_PRODUCT_YUECHU)
 	/*
 	 * Stock VNDK 31 (Android 12) binary sepolicy (policyvers <= 30) predates
 	 * Linux 6.x/7.3 permissions such as system:firmware_load, netlink:nlmsg,

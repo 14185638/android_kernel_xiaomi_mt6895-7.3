@@ -1396,14 +1396,14 @@ static void nvt_esd_check_func(struct work_struct *work)
 			esd_retry++;
 		} else {
 			NVT_ERR("esd_retry = %d, g_trigger_disp_esd_recovery true\n", esd_retry);
- #ifdef CONFIG_MI_DISP_ESD_CHECK 
-			if (g_esd_ctx->panel_init) {
+#ifdef CONFIG_MI_DISP_ESD_CHECK
+			if (g_esd_ctx && g_esd_ctx->panel_init) {
 				atomic_set(&g_esd_ctx->ext_te_event, 1);
 				wake_up_interruptible(&g_esd_ctx->ext_te_wq);
-				nvt_esd_check_enable(false);
-				esd_retry = 0;
 			}
 #endif
+			nvt_esd_check_enable(false);
+			esd_retry = 0;
 		}
 	}
 

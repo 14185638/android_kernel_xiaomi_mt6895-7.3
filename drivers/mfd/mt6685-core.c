@@ -12,16 +12,17 @@
 #include <linux/regmap.h>
 #include <linux/spmi.h>
 
-/*
- * xaga mainline port: only the audclk cell is instantiated. The rtc,
- * consys and clock_buffer children have no drivers in this tree yet;
- * add them (and their resources) back when those drivers are ported.
- */
 static const struct mfd_cell mt6685_devs[] = {
 	{
 		.name = "mt6685-audclk",
 		.of_compatible = "mediatek,mt6685-audclk",
-	}
+	}, {
+		.name = "mt6685-rtc",
+		.of_compatible = "mediatek,mt6685-rtc",
+	}, {
+		.name = "mt6685-consys",
+		.of_compatible = "mediatek,mt6685-consys",
+	},
 };
 
 static const struct regmap_config spmi_regmap_config = {

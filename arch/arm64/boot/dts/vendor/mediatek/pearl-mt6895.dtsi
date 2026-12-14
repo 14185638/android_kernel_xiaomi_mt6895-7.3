@@ -213,6 +213,13 @@ this file is only for attribution of pearl
 	};
 };
 
+&gpueb {
+	/* Pearl LK reserves mblock-38-me_GPUEB_SHARED at 0x7c200000 (2 MiB),
+	 * whereas xaga reserves it at 0x7c600000. */
+	gpueb_mem_addr = <0 0x7c200000>;
+	gpueb_mem_size = <0 0x200000>;
+};
+
 &u2port0{
 		mediatek,eye-vrt = <3>;
 		mediatek,eye-term = <3>;

@@ -12,7 +12,6 @@
 #
 
 ccflags-y += -I$(srctree)/drivers/misc/mediatek/include/mt-plat/
-ccflags-y += -Wno-unused-but-set-variable
 ccflags-y += -I$(srctree)/drivers/gpu/mediatek/gpueb/include/
 
 #subdir-ccflags-y += -Wno-error
@@ -27,6 +26,4 @@ gpueb-y += \
     gpueb_gpumpu.o \
     gpueb_hwvoter_dbg.o \
     gpueb_debug.o \
-    gpueb_timesync.o \
-    ghpm_wrapper.o \
-    ghpm_debug.o
+    gpueb_timesync.o

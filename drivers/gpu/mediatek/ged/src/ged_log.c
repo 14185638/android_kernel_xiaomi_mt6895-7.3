@@ -20,17 +20,12 @@
 
 #include "ged_base.h"
 #include "ged_log.h"
-#if IS_ENABLED(CONFIG_DEBUG_FS) /* GED_DEBUG_FS */
+#ifdef GED_DEBUG_FS
 #include "ged_debugFS.h"
 #endif
 #include "ged_hashtable.h"
 #include "ged_sysfs.h"
 
-#define CREATE_TRACE_POINTS
-#include "ged_tracepoint.h"
-#include "ged_eb.h"
-
-#include "ged_perfetto_tracepoint.h"
 enum {
 	/* 0x00 - 0xff reserved for internal buffer type */
 
@@ -97,14 +92,15 @@ static struct GED_LOG_BUF_LIST gsGEDLogBufList = {
 	.sList_listen   = LIST_HEAD_INIT(gsGEDLogBufList.sList_listen),
 };
 
-#if IS_ENABLED(CONFIG_DEBUG_FS) /* GED_DEBUG_FS */
+#ifdef GED_DEBUG_FS
 static struct dentry *gpsGEDLogEntry;
 static struct dentry *gpsGEDLogBufsDir;
 #endif
 
 static GED_HASHTABLE_HANDLE ghHashTable;
 
-static unsigned int ged_log_perf_trace_enable;
+unsigned int ged_log_trace_enable;
+unsigned int ged_log_perf_trace_enable;
 
 static struct kobject *gpu_debug_kobj;
 static unsigned int gpu_debug_log_enable;
@@ -210,12 +206,7 @@ GED_ERROR __ged_log_buf_vprint(struct GED_LOG_BUF *psGEDLogBuf,
 	buf_n = psGEDLogBuf->i32BufferSize - psGEDLogBuf->i32BufferCurrent;
 	len = vsnprintf(psGEDLogBuf->pcBuffer + psGEDLogBuf->i32BufferCurrent,
 		buf_n, fmt, args);
-	// To avoid when pcBuffer[-x] == 10('\n') tampered with 0.
-	if (len <= 0) {
-		spin_unlock_irqrestore(&psGEDLogBuf->sSpinLock,
-			psGEDLogBuf->ulIRQFlags);
-		return GED_OK;
-	}
+
 	/* if 'len' >= 'buf_n', the resulting string is truncated.
 	 * let 'len' be a safe number
 	 */
@@ -336,7 +327,7 @@ static int __ged_log_buf_check_get_early_list(GED_LOG_BUF_HANDLE hLogBuf,
 }
 
 //-----------------------------------------------------------------------------
-#if IS_ENABLED(CONFIG_DEBUG_FS) /* GED_DEBUG_FS */
+#ifdef GED_DEBUG_FS
 static ssize_t ged_log_buf_write_entry(const char __user *pszBuffer,
 	size_t uiCount, loff_t uiPosition, void *pvData)
 {
@@ -473,7 +464,7 @@ static const struct seq_operations gsGEDLogBufReadOps = {
 	.next = ged_log_buf_seq_next,
 	.show = ged_log_buf_seq_show,
 };
-#endif /* CONFIG_DEBUG_FS */
+#endif /* GED_DEBUG_FS */
 //-----------------------------------------------------------------------------
 GED_LOG_BUF_HANDLE ged_log_buf_alloc(
 		int i32MaxLineCount,
@@ -561,7 +552,7 @@ GED_LOG_BUF_HANDLE ged_log_buf_alloc(
 	list_add(&psGEDLogBuf->sList, &gsGEDLogBufList.sList_buf);
 	write_unlock_bh(&gsGEDLogBufList.sLock);
 
-#if IS_ENABLED(CONFIG_DEBUG_FS) /* GED_DEBUG_FS */
+#ifdef GED_DEBUG_FS
 	if (pszNodeName) {
 		int err;
 		int cx;
@@ -595,7 +586,7 @@ GED_LOG_BUF_HANDLE ged_log_buf_alloc(
 			return (GED_LOG_BUF_HANDLE)0;
 		}
 	}
-#endif /* CONFIG_DEBUG_FS */
+#endif /* GED_DEBUG_FS */
 
 	error = ged_hashtable_insert(ghHashTable, psGEDLogBuf,
 		&psGEDLogBuf->ulHashNodeID);
@@ -832,7 +823,7 @@ void ged_log_buf_free(GED_LOG_BUF_HANDLE hLogBuf)
 		list_del(&psGEDLogBuf->sList);
 		write_unlock_bh(&gsGEDLogBufList.sLock);
 
-#if IS_ENABLED(CONFIG_DEBUG_FS) /* GED_DEBUG_FS */
+#ifdef GED_DEBUG_FS
 		if (psGEDLogBuf->psEntry)
 			ged_debugFS_remove_entry(psGEDLogBuf->psEntry);
 #endif
@@ -855,8 +846,6 @@ GED_ERROR ged_log_buf_print(GED_LOG_BUF_HANDLE hLogBuf, const char *fmt, ...)
 		va_start(args, fmt);
 		err = __ged_log_buf_vprint(psGEDLogBuf,
 			fmt, args, psGEDLogBuf->attrs);
-		if (err != GED_OK)
-			GED_LOGD("@%s err:%d\n", __func__, err);
 		va_end(args);
 	}
 
@@ -878,8 +867,6 @@ GED_ERROR ged_log_buf_print2(GED_LOG_BUF_HANDLE hLogBuf,
 		va_start(args, fmt);
 		err = __ged_log_buf_vprint(psGEDLogBuf, fmt,
 			args, psGEDLogBuf->attrs | i32LogAttrs);
-		if (err != GED_OK)
-			GED_LOGD("@%s err:%d\n", __func__, err);
 		va_end(args);
 	}
 
@@ -914,7 +901,7 @@ EXPORT_SYMBOL(ged_log_buf_reset);
 //  GED Log System
 //
 //-----------------------------------------------------------------------------
-#if IS_ENABLED(CONFIG_DEBUG_FS) /* GED_DEBUG_FS */
+#ifdef GED_DEBUG_FS
 static ssize_t ged_log_write_entry(const char __user *pszBuffer, size_t uiCount,
 	loff_t uiPosition, void *pvData)
 {
@@ -1006,7 +993,7 @@ static const struct seq_operations gsGEDLogReadOps = {
 	.next = ged_log_seq_next,
 	.show = ged_log_buf_seq_show,
 };
-#endif /* CONFIG_DEBUG_FS */
+#endif /* GED_DEBUG_FS */
 
 //-----------------------------------------------------------------------------
 unsigned int is_gpu_ged_log_enable(void)
@@ -1047,7 +1034,7 @@ GED_ERROR ged_log_system_init(void)
 {
 	GED_ERROR err = GED_OK;
 
-#if IS_ENABLED(CONFIG_DEBUG_FS) /* GED_DEBUG_FS */
+#ifdef GED_DEBUG_FS
 	err = ged_debugFS_create_entry(
 			"gedlog",
 			NULL,
@@ -1071,7 +1058,7 @@ GED_ERROR ged_log_system_init(void)
 		GED_LOGE("Failed to create logbufs dir!\n");
 		goto ERROR;
 	}
-#endif /* CONFIG_DEBUG_FS */
+#endif /* GED_DEBUG_FS */
 
 	ghHashTable = ged_hashtable_create(5);
 	if (!ghHashTable) {
@@ -1079,6 +1066,9 @@ GED_ERROR ged_log_system_init(void)
 		GED_LOGE("Failed to create a hash table!\n");
 		goto ERROR;
 	}
+
+	ged_log_trace_enable = 0;
+	ged_log_perf_trace_enable = 0;
 
 	err = ged_sysfs_create_dir(NULL, "gpu_debug", &gpu_debug_kobj);
 	if (unlikely(err != GED_OK)) {
@@ -1105,7 +1095,7 @@ ERROR:
 void ged_log_system_exit(void)
 {
 	ged_hashtable_destroy(ghHashTable);
-#if IS_ENABLED(CONFIG_DEBUG_FS) /* GED_DEBUG_FS */
+#ifdef GED_DEBUG_FS
 	ged_debugFS_remove_entry_dir(gpsGEDLogBufsDir);
 	ged_debugFS_remove_entry(gpsGEDLogEntry);
 #endif
@@ -1200,96 +1190,81 @@ void ged_log_dump(GED_LOG_BUF_HANDLE hLogBuf)
 }
 EXPORT_SYMBOL(ged_log_dump);
 
-int ged_timer_or_trace_enable(void)
+static noinline int tracing_mark_write(const char *buf)
 {
-	int fdvfs_enable = is_fdvfs_enable();
-
-	/* timer enable if no EB dvfs or EB dvfs need to dump trace*/
-	return (fdvfs_enable == 0) ||
-		(fdvfs_enable && ged_log_perf_trace_enable);
-}
-
-static int set_ged_log_perf_trace_enable(const char *val,
-	const struct kernel_param *kp)
-{
-	int ret = param_set_uint(val, kp);
-
-	if (ret)
-		return ret;
-
-	// enable/disable ged tracepoints
-	if (ged_log_perf_trace_enable == 0)
-		trace_set_clr_event("ged", NULL, 0);
-	else if (ged_log_perf_trace_enable == 1)
-		trace_set_clr_event("ged", NULL, 1);
-
-	ged_eb_dvfs_task(EB_SET_FTRACE, ged_log_perf_trace_enable);
-
+	trace_printk(buf);
 	return 0;
 }
-
-static const struct kernel_param_ops ged_log_perf_trace_enable_ops = {
-	.set = set_ged_log_perf_trace_enable,
-	.get = param_get_uint,
-};
-
-module_param_cb(ged_log_perf_trace_enable, &ged_log_perf_trace_enable_ops,
-	&ged_log_perf_trace_enable, 0644);
-
-static int sys_get_process_name_by_pid(int pid, char *buf, int len)
+void ged_log_trace_begin(char *name)
 {
-	struct task_struct *task;
-	char *name = NULL;
+#ifdef ENABLE_GED_SYSTRACE_UTIL
+	char buf[256];
+	int cx;
 
-	rcu_read_lock();
-	task = find_task_by_vpid(pid);
-	rcu_read_unlock();
-
-	if (task != NULL) {
-		// name = task->comm;
-		name = kstrdup_quotable_cmdline(task, GFP_KERNEL);
-		strscpy(buf, name, len);
+	if (ged_log_trace_enable) {
+		cx = snprintf(buf, sizeof(buf),
+			"B|%d|%s\n", current->tgid, name);
+		if (cx >= 0 && cx < sizeof(buf))
+			tracing_mark_write(buf);
 	}
-
-	if(name != NULL)
-		kfree(name);
-	if (strstr(buf, "/system/bin/sh") != NULL)
-		return 1;
-	else if (strstr(buf, "mtkpower") != NULL)
-		return 2;
-
-	return 0;
+#endif
 }
-
-void init_cmd_info(struct cmd_info *cmd, unsigned int value)
+EXPORT_SYMBOL(ged_log_trace_begin);
+void ged_log_trace_end(void)
 {
-	char *initial = "initial";
+#ifdef ENABLE_GED_SYSTRACE_UTIL
+	char buf[256];
+	int cx;
 
-	cmd->pid = 0;
-	cmd->value = value;
-	cmd->ori_value = value;
-	cmd->ts = 0;
-	strscpy(cmd->buffer, initial, MAX_NAME_SIZE);
-	cmd->user_id = 0;
+	if (ged_log_trace_enable) {
+		cx = snprintf(buf, sizeof(buf), "E\n");
+		if (cx >= 0 && cx < sizeof(buf))
+			tracing_mark_write(buf);
+	}
+#endif
 }
-
-void set_cmd_info(struct cmd_info *cmd, unsigned int ori_value, unsigned int value)
+EXPORT_SYMBOL(ged_log_trace_end);
+void ged_log_trace_counter(char *name, int count)
 {
-	cmd->pid = current->tgid;
-	cmd->value = value;
-	cmd->ori_value = ori_value;
-	cmd->ts = ged_get_time();
-	cmd->user_id = sys_get_process_name_by_pid(cmd->pid, cmd->buffer, MAX_NAME_SIZE);
-}
+#ifdef ENABLE_GED_SYSTRACE_UTIL
+	char buf[256];
+	int cx;
 
-ssize_t get_cmd_info_dump(char *buf, int sz, ssize_t pos, struct cmd_info *cmd)
+	if (ged_log_trace_enable) {
+		cx = snprintf(buf, sizeof(buf), "C|5566|%s|%d\n", name, count);
+		if (cx >= 0 && cx < sizeof(buf))
+			tracing_mark_write(buf);
+	}
+#endif
+}
+EXPORT_SYMBOL(ged_log_trace_counter);
+void ged_log_perf_trace_counter(char *name, long long count, int pid,
+	unsigned long frameID, u64 BQID)
 {
-	int length;
+	char buf[256];
+	int cx;
 
-	length = scnprintf(buf + pos, sz - pos,
-					  "%llu:pid:%u ori:%u value:%u user_id:%d(%s) ",
-					  cmd->ts, cmd->pid, cmd->value, cmd->ori_value, cmd->user_id, cmd->buffer);
-	pos += length;
-
-	return pos;
+	if (ged_log_perf_trace_enable) {
+		cx = snprintf(buf, sizeof(buf), "C|%d|%s|%lld|%llu|%lu\n",
+		pid, name, count, (unsigned long long)BQID, frameID);
+		if (cx >= 0 && cx < sizeof(buf))
+			tracing_mark_write(buf);
+	}
 }
+EXPORT_SYMBOL(ged_log_perf_trace_counter);
+
+void ged_log_perf_trace_batch_counter(char *name, long long count, int pid,
+	unsigned long frameID, u64 BQID, char *batch_str)
+{
+	char buf[256];
+
+	if (ged_log_perf_trace_enable) {
+		snprintf(buf, sizeof(buf), "C|%d|%s|%lld|%llu|%lu%s\n",
+		pid, name, count, (unsigned long long)BQID, frameID, batch_str);
+		tracing_mark_write(buf);
+	}
+}
+EXPORT_SYMBOL(ged_log_perf_trace_batch_counter);
+
+module_param(ged_log_trace_enable, uint, 0644);
+module_param(ged_log_perf_trace_enable, uint, 0644);

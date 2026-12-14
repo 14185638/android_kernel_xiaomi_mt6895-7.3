@@ -9,7 +9,11 @@ ifndef TOP
     TOP := $(srctree)/..
 endif
 
+ifeq ($(CONNAC_VER), 2_0)
+MODULE_NAME := wmt_chrdev_wifi_connac2
+else
 MODULE_NAME := wmt_chrdev_wifi
+endif
 
 # Force build fail on modpost warning
 KBUILD_MODPOST_FAIL_ON_WARNINGS := y

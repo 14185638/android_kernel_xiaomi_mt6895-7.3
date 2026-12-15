@@ -2122,6 +2122,7 @@ static int mtk_imgsys_connection_release(struct mtk_imgsys_dev *dev)
 		if (ret)
 			goto quarantine;
 		*owned &= ~IMGSYS_CONN_HCP;
+		mtk_hcp_purge_msg(dev->scp_pdev);
 	}
 	if (dev->connection_sd) {
 		mtk_imgsys_kva_put(dev->connection_sd);
@@ -2196,6 +2197,7 @@ static int mtk_imgsys_hw_connect(struct mtk_imgsys_dev *dev)
 	if (ret)
 		goto fail;
 	*owned |= IMGSYS_CONN_HCP;
+	mtk_hcp_purge_msg(dev->scp_pdev);
 	ret = imgsys_queue_init(&dev->runnerque, dev->dev, "imgsys-cmdq");
 	if (ret)
 		goto fail;

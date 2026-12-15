@@ -56,7 +56,7 @@
 		pinctrl-0 = <&ts_cs_active>, <&ts_int_active>;
 		pinctrl-1 = <&ts_cs_suspend>, <&ts_int_suspend>;
 		pinctrl-2 = <&ts_spi_mode>;
-		spi-max-frequency = <0xc65d40>;
+		spi-max-frequency = <9600000>;
 		super-resolution-factor = <0x0a>;
 		novatek,irq-gpio = <&pio 0x87 0x2001>;
 		novatek,swrst-n8-addr = <0x3f0fe>;

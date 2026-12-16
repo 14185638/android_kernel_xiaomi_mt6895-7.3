@@ -283,6 +283,7 @@ void mtk_clk_register_plls(struct device_node *node,
 
 struct clk_hw *mtk_clk_register_ref2usb_tx(const char *name,
 			const char *parent_name, void __iomem *reg);
+void mtk_clk_unregister_ref2usb_tx(struct clk_hw *hw);
 
 void mtk_register_reset_controller(struct device_node *np,
 			unsigned int num_regs, int regofs);

@@ -1083,6 +1083,14 @@ static int32_t nvt_parse_dt(struct device *dev)
 	} else {
 		NVT_LOG("spi-max-frequency: %u\n", ts->spi_max_freq);
 	}
+	/*
+	 * PEARL ships the signed stock DTBO, which requests 13 MHz.  The 7.3
+	 * SPI host returns corrupted Novatek frames at that rate; XAGA uses
+	 * 9.6 MHz for the same controller, so keep the stock DTBO but cap the
+	 * runtime clock instead of rebuilding the bootloader overlay.
+	 */
+	if (ts->spi_max_freq > 9600000)
+		ts->spi_max_freq = 9600000;
 	ret = of_property_read_u32(np, "super-resolution-factor", &ts->super_resolution_factor);
 	if (ret) {
 		NVT_ERR("no support, use default factors 1.0  for super resolution\n");

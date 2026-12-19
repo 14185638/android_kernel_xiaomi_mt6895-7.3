@@ -3289,6 +3289,8 @@ return:
 static int32_t nvt_ts_resume(struct device *dev)
 {
 	int ret;
+	if (!ts->fw_name)
+		nvt_match_fw();
 	if (ts->dev_pm_suspend)
 		pm_stay_awake(dev);
 	if (!ts->db_wakeup) {
@@ -3298,6 +3300,12 @@ static int32_t nvt_ts_resume(struct device *dev)
 			if (ret < 0) {
 				NVT_ERR("Failed to select %s pinstate %d\n",
 					PINCTRL_STATE_ACTIVE, ret);
+			} else {
+				ret = pinctrl_select_state(ts->ts_pinctrl,
+					ts->pinctrl_state_spimode);
+				if (ret < 0)
+					NVT_ERR("Failed to select %s pinstate %d\n",
+						"pmx_ts_spimode", ret);
 			}
 		} else {
 			NVT_ERR("Failed to init pinctrl\n");

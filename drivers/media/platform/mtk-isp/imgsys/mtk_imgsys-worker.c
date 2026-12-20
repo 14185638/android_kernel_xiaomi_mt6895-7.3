@@ -128,12 +128,10 @@ int imgsys_queue_disable(struct imgsys_queue *que)
 	if ((!que) || IS_ERR_OR_NULL(que->task))
 		return -1;
 
-	ret = wait_event_interruptible_timeout(que->dis_wq, !atomic_read(&que->nr),
-						msecs_to_jiffies(TIMEOUT));
+	ret = wait_event_timeout(que->dis_wq, !atomic_read(&que->nr),
+				 msecs_to_jiffies(TIMEOUT));
 	if (!ret)
 		dev_info(que->dev, "%s: timeout", __func__);
-	else if (ret == -ERESTARTSYS)
-		dev_info(que->dev, "%s: signal interrupt", __func__);
 
 	mutex_lock(&que->task_lock);
 

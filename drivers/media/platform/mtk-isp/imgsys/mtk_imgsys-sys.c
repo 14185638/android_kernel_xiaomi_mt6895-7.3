@@ -18,6 +18,7 @@
 #include <linux/freezer.h>
 #include <linux/pm_runtime.h>
 #include <linux/remoteproc.h>
+#include <linux/sched/signal.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 #include <linux/wait.h>
@@ -2268,16 +2269,27 @@ static int mtk_imgsys_hw_disconnect(struct mtk_imgsys_dev *dev)
 #endif
 	mutex_unlock(&dev->power_ctrl_lock);
 	dev->connection_uncertain = true;
-	ret = imgsys_send(dev->scp_pdev, HCP_IMGSYS_DEINIT_ID,
-		&info, sizeof(info), 0, 1);
-	if (ret == -EPERM) {
-		/* Userspace HCP daemon already closed/died; unwind resources and
-		 * purge stale HCP messages instead of quarantining permanently.
+	if (fatal_signal_pending(current) || (current->flags & PF_EXITING)) {
+		/* Userspace HCP daemon is dying in exit_files() (where V4L2 fd
+		 * may close before /dev/mtk_hcp fd); skip waiting HCP_TIMEOUT_MS
+		 * for a DEINIT ACK that can never arrive.
 		 */
 		dev_info(dev->dev,
-			"%s: HCP daemon already closed, forcing disconnect cleanup\n",
+			"%s: caller exiting, forcing disconnect cleanup\n",
 			__func__);
 		ret = 0;
+	} else {
+		ret = imgsys_send(dev->scp_pdev, HCP_IMGSYS_DEINIT_ID,
+			&info, sizeof(info), 0, 1);
+		if (ret == -EPERM) {
+			/* Userspace HCP daemon already closed/died; unwind resources and
+			 * purge stale HCP messages instead of quarantining permanently.
+			 */
+			dev_info(dev->dev,
+				"%s: HCP daemon already closed, forcing disconnect cleanup\n",
+				__func__);
+			ret = 0;
+		}
 	}
 	if (ret)
 		return ret;

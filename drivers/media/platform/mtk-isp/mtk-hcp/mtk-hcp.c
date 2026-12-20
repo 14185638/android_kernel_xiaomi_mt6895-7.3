@@ -1168,6 +1168,25 @@ static unsigned int mtk_hcp_poll(struct file *file, poll_table *wait)
 	return 0;
 }
 
+static void hcp_purge_msg_dev(struct mtk_hcp *hcp_dev)
+{
+	unsigned long flag;
+	int i;
+	struct msg *msg, *tmp;
+
+	spin_lock_irqsave(&hcp_dev->msglock, flag);
+	for (i = 0; i < MODULE_MAX_ID; i++) {
+		list_for_each_entry_safe(msg, tmp,
+					&hcp_dev->chans[i], entry) {
+			list_del(&msg->entry);
+			list_add_tail(&msg->entry, &hcp_dev->msg_list);
+		}
+	}
+	atomic_set(&hcp_dev->seq, 0);
+	spin_unlock_irqrestore(&hcp_dev->msglock, flag);
+	wake_up_all(&hcp_dev->msg_wq);
+}
+
 static int mtk_hcp_release(struct inode *inode, struct file *file)
 {
 	struct mtk_hcp *hcp_dev = (struct mtk_hcp *)file->private_data;
@@ -1177,6 +1196,7 @@ static int mtk_hcp_release(struct inode *inode, struct file *file)
 	dev_dbg(hcp_dev->dev, "- E. hcp release.\n");
 
 	hcp_dev->is_open = false;
+	hcp_purge_msg_dev(hcp_dev);
 
 	if (atomic_read(&(hcp_dev->have_slb)) > 0) {
 		slb.uid  = UID_SH_P2;
@@ -1758,20 +1778,8 @@ EXPORT_SYMBOL(mtk_hcp_get_init_info);
 void mtk_hcp_purge_msg(struct platform_device *pdev)
 {
 	struct mtk_hcp *hcp_dev = platform_get_drvdata(pdev);
-	unsigned long flag;
-	int i;
-	struct msg *msg, *tmp;
 
-	spin_lock_irqsave(&hcp_dev->msglock, flag);
-	for (i = 0; i < MODULE_MAX_ID; i++) {
-		list_for_each_entry_safe(msg, tmp,
-					&hcp_dev->chans[i], entry){
-			list_del(&msg->entry);
-			list_add_tail(&msg->entry, &hcp_dev->msg_list);
-		}
-	}
-	atomic_set(&hcp_dev->seq, 0);
-	spin_unlock_irqrestore(&hcp_dev->msglock, flag);
+	hcp_purge_msg_dev(hcp_dev);
 }
 EXPORT_SYMBOL(mtk_hcp_purge_msg);
 

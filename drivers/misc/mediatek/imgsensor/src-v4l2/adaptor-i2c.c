@@ -514,57 +514,38 @@ int adaptor_i2c_wr_u8_u8(struct i2c_client *i2c_client,
 int adaptor_i2c_wr_regs_u8_u8(struct i2c_client *i2c_client,
 		u16 addr, u16 *list, u32 len)
 {
-	struct cache_wr_regs_u8 *pmem;
-	struct i2c_msg *pmsg;
-	u8 *pbuf;
-	u16 *plist;
-	int i, ret, sent, total, cnt;
+	u8 buf[2];
+	struct i2c_msg msg;
+	u16 *plist = list;
+	u32 i, total = len >> 1;
+	int ret;
 
-	pmem = kmalloc(sizeof(*pmem), GFP_KERNEL);
-	if (!pmem)
-		return -ENOMEM;
+	msg.addr = addr;
+	msg.flags = i2c_client->flags;
+	msg.len = sizeof(buf);
+	msg.buf = buf;
 
-	/* each msg contains 3 bytes: addr(u16) + val(u8) */
-	sent = 0;
-	total = len >> 1;
-	plist = list;
+	/*
+	 * Send each 8-bit register write as its own transaction so the bus
+	 * emits a STOP between writes. Unlike the downstream 5.10 driver's
+	 * I2C_MASTER_CONTINUOUS_WR path, the 7.3 i2c-mt65xx driver sends
+	 * multi-message write batches with auto_restart (repeated START),
+	 * which causes GC02M1 sensor_init() to NACK (-ENXIO / -6).
+	 */
+	for (i = 0; i < total; i++) {
+		buf[0] = plist[0] & 0xff;
+		buf[1] = plist[1] & 0xff;
 
-	while (sent < total) {
-
-		cnt = total - sent;
-		if (cnt > ARRAY_SIZE(pmem->msg))
-			cnt = ARRAY_SIZE(pmem->msg);
-
-		pbuf = pmem->buf;
-		pmsg = pmem->msg;
-
-		for (i = 0; i < cnt; i++) {
-
-			pbuf[0] = plist[0] & 0xff;
-			pbuf[1] = plist[1] & 0xff;
-
-			pmsg->addr = addr;
-			pmsg->flags = i2c_client->flags;
-			pmsg->len = 2;
-			pmsg->buf = pbuf;
-
-			plist += 2;
-			pbuf += 2;
-			pmsg++;
-		}
-
-		ret = i2c_transfer(i2c_client->adapter, pmem->msg, cnt);
-		if (ret != cnt) {
+		ret = i2c_transfer(i2c_client->adapter, &msg, 1);
+		if (ret != 1) {
 			dev_err(&i2c_client->dev,
-				"i2c transfer failed (%d)\n", ret);
-			kfree(pmem);
+				"i2c transfer failed (%d) at idx=%u reg=0x%02x val=0x%02x\n",
+				ret, i, buf[0], buf[1]);
 			return -EIO;
 		}
 
-		sent += cnt;
+		plist += 2;
 	}
-
-	kfree(pmem);
 
 	return 0;
 }

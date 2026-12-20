@@ -620,7 +620,7 @@ static void cmdq_cb_timeout_worker(struct work_struct *work)
 					sizeof(struct img_sw_buffer),
 					frm_info->request_fd, 1);
 		}
-		wake_up_interruptible(&frm_info_waitq);
+		wake_up_all(&frm_info_waitq);
 	}
 
 release_work:
@@ -737,7 +737,7 @@ static void cmdq_cb_done_worker(struct work_struct *work)
 		&swbuf_data, sizeof(struct img_sw_buffer),
 		gwork->reqfd, 0);
 
-	wake_up_interruptible(&frm_info_waitq);
+	wake_up_all(&frm_info_waitq);
 
 	return;
 }
@@ -2270,6 +2270,15 @@ static int mtk_imgsys_hw_disconnect(struct mtk_imgsys_dev *dev)
 	dev->connection_uncertain = true;
 	ret = imgsys_send(dev->scp_pdev, HCP_IMGSYS_DEINIT_ID,
 		&info, sizeof(info), 0, 1);
+	if (ret == -EPERM) {
+		/* Userspace HCP daemon already closed/died; unwind resources and
+		 * purge stale HCP messages instead of quarantining permanently.
+		 */
+		dev_info(dev->dev,
+			"%s: HCP daemon already closed, forcing disconnect cleanup\n",
+			__func__);
+		ret = 0;
+	}
 	if (ret)
 		return ret;
 	dev->connection_active = false;
@@ -2334,19 +2343,15 @@ int mtk_imgsys_hw_streamoff(struct mtk_imgsys_pipe *pipe)
 		return ret;
 	}
 
-	/* Check all daemon releasing flow are done */
-	ret = wait_event_interruptible_timeout(
+	/* Check all daemon releasing flow are done; do not abort early on
+	 * fatal signals (e.g. SIGKILL) or teardown stays stuck draining.
+	 */
+	ret = wait_event_timeout(
 			frm_info_waitq, info_list_is_empty(&frm_info_list),
 			msecs_to_jiffies(3000));
-	if (ret == 0) {
+	if (ret == 0)
 		dev_info(imgsys_dev->dev, "%s timeout still with frm list\n",
 			__func__);
-		return -EIO;
-	} else if (-ERESTARTSYS == ret) {
-		dev_info(imgsys_dev->dev, "%s wait for done  interrupted !\n",
-			__func__);
-		return -ERESTARTSYS;
-	}
 
 	/* Commit the last stream-count decrement only after safe disconnect. */
 	mutex_lock(&imgsys_dev->hw_op_lock);

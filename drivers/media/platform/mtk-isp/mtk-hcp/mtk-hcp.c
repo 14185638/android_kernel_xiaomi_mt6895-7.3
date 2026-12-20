@@ -299,7 +299,7 @@ inline int ipi_id_to_hcp_id(int id)
 
 static inline bool mtk_hcp_running(struct mtk_hcp *hcp_dev)
 {
-	return hcp_dev->is_open;
+	return READ_ONCE(hcp_dev->is_open);
 }
 
 static DEFINE_SPINLOCK(hcp_handler_lock);
@@ -526,7 +526,13 @@ static int hcp_send_internal(struct platform_device *pdev,
 		/* wait for RED's ACK */
 		timeout = msecs_to_jiffies(HCP_TIMEOUT_MS);
 		ret = wait_event_timeout(hcp_dev->ack_wq[module_id],
-			atomic_cmpxchg(&(hcp_dev->hcp_id_ack[id]), 1, 0), timeout);
+			atomic_cmpxchg(&(hcp_dev->hcp_id_ack[id]), 1, 0) ||
+			!mtk_hcp_running(hcp_dev), timeout);
+		if (!mtk_hcp_running(hcp_dev)) {
+			dev_info(&pdev->dev, "%s hcp id:%d closed while waiting ack\n",
+				__func__, id);
+			return -EPERM;
+		}
 		if (ret == 0) {
 			dev_info(&pdev->dev, "%s hcp id:%d ack time out !\n",
 				__func__, id);
@@ -1138,7 +1144,7 @@ static int mtk_hcp_open(struct inode *inode, struct file *file)
 	/*  */
 	file->private_data = hcp_dev;
 
-	hcp_dev->is_open = true;
+	WRITE_ONCE(hcp_dev->is_open, true);
 	cm4_support_table_init(hcp_dev);
 
 	hcp_dev->current_task = current;
@@ -1191,12 +1197,16 @@ static int mtk_hcp_release(struct inode *inode, struct file *file)
 {
 	struct mtk_hcp *hcp_dev = (struct mtk_hcp *)file->private_data;
 	struct slbc_data slb;
-	int ret;
+	int ret, i;
 
 	dev_dbg(hcp_dev->dev, "- E. hcp release.\n");
 
-	hcp_dev->is_open = false;
+	WRITE_ONCE(hcp_dev->is_open, false);
 	hcp_purge_msg_dev(hcp_dev);
+	for (i = 0; i < MODULE_MAX_ID; i++) {
+		wake_up_all(&hcp_dev->ack_wq[i]);
+		wake_up_all(&hcp_dev->poll_wq[i]);
+	}
 
 	if (atomic_read(&(hcp_dev->have_slb)) > 0) {
 		slb.uid  = UID_SH_P2;

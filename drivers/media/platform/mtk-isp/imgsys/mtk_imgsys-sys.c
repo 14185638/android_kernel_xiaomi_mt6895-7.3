@@ -457,7 +457,8 @@ static void mtk_imgsys_early_notify(struct mtk_imgsys_request *req,
 
 }
 
-static void mtk_imgsys_notify(struct mtk_imgsys_request *req, uint64_t frm_owner, int job_id)
+static void mtk_imgsys_notify_locked(struct mtk_imgsys_request *req,
+				     uint64_t frm_owner, int job_id)
 {
 	struct mtk_imgsys_dev *imgsys_dev = req->imgsys_pipe->imgsys_dev;
 	struct mtk_imgsys_pipe *pipe = req->imgsys_pipe;
@@ -467,13 +468,12 @@ static void mtk_imgsys_notify(struct mtk_imgsys_request *req, uint64_t frm_owner
 	u32 frame_no = iparam->frame_no;
 	u64 req_enq, req_done, imgenq;
 
-	IMGSYS_SYSTRACE_BEGIN("ReqFd:%d Own:%s\n", req->tstate.req_fd, ((char *)&frm_owner));
-
-	mutex_lock(&req->job_lock);
+	lockdep_assert_held(&req->job_lock);
 	if (!req->job_owner || req->id != job_id) {
 		mutex_unlock(&req->job_lock);
 		return;
 	}
+	IMGSYS_SYSTRACE_BEGIN("ReqFd:%d Own:%s\n", req->tstate.req_fd, ((char *)&frm_owner));
 	req->tstate.time_notifyStart = ktime_get_boottime_ns()/1000;
 
 	if (req->buffers_cancelled || !req->working_buf)
@@ -548,6 +548,12 @@ notify:
 		schedule_work(&pipe->drain_work);
 	/* Drop execution ownership last; callback/worker callers own a local pin. */
 	media_request_put(&req->req);
+}
+
+static void mtk_imgsys_notify(struct mtk_imgsys_request *req, uint64_t frm_owner, int job_id)
+{
+	mutex_lock(&req->job_lock);
+	mtk_imgsys_notify_locked(req, frm_owner, job_id);
 }
 
 static void mtk_imgsys_fail_job(struct mtk_imgsys_request *req)
@@ -1917,11 +1923,67 @@ static void imgsys_composer_workfunc(struct work_struct *work)
 
 }
 
+static int mtk_imgsys_abort_idle_running_jobs(struct mtk_imgsys_pipe *pipe)
+{
+	struct mtk_imgsys_dev *imgsys_dev = pipe->imgsys_dev;
+	struct mtk_imgsys_request *req, *cursor = NULL;
+	unsigned long flags;
+	int aborted = 0;
+
+	for (;;) {
+		int id;
+
+		req = NULL;
+		spin_lock_irqsave(&pipe->running_job_lock, flags);
+		list_for_each_entry(req, &pipe->pipe_job_running_list, active_link) {
+			if (!atomic_read(&req->callback_refs)) {
+				media_request_get(&req->req);
+				goto found;
+			}
+		}
+		spin_unlock_irqrestore(&pipe->running_job_lock, flags);
+		return aborted;
+found:
+		spin_unlock_irqrestore(&pipe->running_job_lock, flags);
+		mutex_lock(&req->job_lock);
+		spin_lock_irqsave(&pipe->running_job_lock, flags);
+		if (list_empty(&req->active_link) || atomic_read(&req->callback_refs)) {
+			spin_unlock_irqrestore(&pipe->running_job_lock, flags);
+			mutex_unlock(&req->job_lock);
+			media_request_put(&req->req);
+			if (req == cursor)
+				return aborted;
+			cursor = req;
+			continue;
+		}
+		/* Unlink while holding both locks so mtk_imgsys_job_get() can
+		 * never acquire this request once teardown starts.
+		 */
+		list_del_init(&req->active_link);
+		pipe->num_jobs--;
+		atomic_dec(&imgsys_dev->num_composing);
+		spin_unlock_irqrestore(&pipe->running_job_lock, flags);
+		id = req->id;
+		if (req->job_owner) {
+			req->img_fparam.frameparam.state = FRAME_STATE_HW_TIMEOUT;
+			mtk_imgsys_notify_locked(req, 0, id);
+		} else {
+			mutex_unlock(&req->job_lock);
+		}
+		media_request_put(&req->req);
+		aborted++;
+		cursor = NULL;
+	}
+}
+
 static int mtk_imgsys_hw_flush_pipe_jobs(struct mtk_imgsys_pipe *pipe)
 {
 	struct mtk_imgsys_request *req;
 	unsigned long flags;
+	unsigned long timeout = msecs_to_jiffies(1000 / 30 * DIP_COMPOSING_MAX_NUM * 3);
+	bool exiting = fatal_signal_pending(current) || (current->flags & PF_EXITING);
 	long ret;
+	int aborted;
 
 	/* Pending requests have not reached an asynchronous producer. Retire
 	 * them directly; never transfer live running nodes to stack storage.
@@ -1944,9 +2006,31 @@ static int mtk_imgsys_hw_flush_pipe_jobs(struct mtk_imgsys_pipe *pipe)
 		mtk_imgsys_fail_job(req);
 		media_request_put(&req->req);
 	}
+	/* If the caller is dying (e.g. camerahalserver SIGKILL), jobs waiting
+	 * for the userspace HCP daemon can never complete; abort idle running
+	 * jobs immediately so teardown proceeds to disconnect instead of
+	 * wedging pipe->draining until reboot.
+	 */
+	if (exiting) {
+		aborted = mtk_imgsys_abort_idle_running_jobs(pipe);
+		if (aborted)
+			dev_info(pipe->imgsys_dev->dev,
+				"%s:%s: caller exiting, aborted %d running job(s)\n",
+				__func__, pipe->desc->name, aborted);
+	}
 	ret = wait_event_timeout(pipe->imgsys_dev->flushing_waitq,
 		!READ_ONCE(pipe->num_jobs) && !atomic_read(&pipe->callbacks),
-		msecs_to_jiffies(1000 / 30 * DIP_COMPOSING_MAX_NUM * 3));
+		timeout);
+	if (!ret) {
+		aborted = mtk_imgsys_abort_idle_running_jobs(pipe);
+		if (aborted)
+			dev_info(pipe->imgsys_dev->dev,
+				"%s:%s: flush timeout, aborted %d stalled job(s)\n",
+				__func__, pipe->desc->name, aborted);
+		ret = wait_event_timeout(pipe->imgsys_dev->flushing_waitq,
+			!READ_ONCE(pipe->num_jobs) && !atomic_read(&pipe->callbacks),
+			msecs_to_jiffies(500));
+	}
 	return ret ? 0 : -ETIMEDOUT;
 }
 
@@ -2230,6 +2314,14 @@ static int mtk_imgsys_hw_connect(struct mtk_imgsys_dev *dev)
 	 */
 	ret = mtk_imgsys_connection_init_send(dev);
 	if (ret) {
+		if (ret == -EPERM || fatal_signal_pending(current) ||
+		    (current->flags & PF_EXITING)) {
+			dev_info(dev->dev,
+				"%s: INIT aborted (%d), unwinding connection\n",
+				__func__, ret);
+			dev->connection_uncertain = false;
+			goto fail;
+		}
 		if (!dev->connection_uncertain)
 			goto fail;
 		mutex_lock(&dev->power_ctrl_lock);
@@ -2356,14 +2448,20 @@ int mtk_imgsys_hw_streamoff(struct mtk_imgsys_pipe *pipe)
 	}
 
 	/* Check all daemon releasing flow are done; do not abort early on
-	 * fatal signals (e.g. SIGKILL) or teardown stays stuck draining.
+	 * fatal signals (e.g. SIGKILL) or wait 3s when caller is exiting.
 	 */
-	ret = wait_event_timeout(
-			frm_info_waitq, info_list_is_empty(&frm_info_list),
-			msecs_to_jiffies(3000));
-	if (ret == 0)
-		dev_info(imgsys_dev->dev, "%s timeout still with frm list\n",
+	if (fatal_signal_pending(current) || (current->flags & PF_EXITING)) {
+		dev_info(imgsys_dev->dev,
+			"%s: caller exiting, skipping frm list wait\n",
 			__func__);
+	} else {
+		ret = wait_event_timeout(
+				frm_info_waitq, info_list_is_empty(&frm_info_list),
+				msecs_to_jiffies(3000));
+		if (ret == 0)
+			dev_info(imgsys_dev->dev, "%s timeout still with frm list\n",
+				__func__);
+	}
 
 	/* Commit the last stream-count decrement only after safe disconnect. */
 	mutex_lock(&imgsys_dev->hw_op_lock);

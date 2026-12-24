@@ -1,0 +1,90 @@
+/* Reconstructed from pearl stock dtbo_a */
+&pio {
+	pmx_ts_active {
+		ts_int_active: ts_int_active {
+			pins_cmd_dat {
+				pinmux = <0x8700>;
+				slew-rate = <0x00>;
+				bias-disable;
+			};
+		};
+	};
+
+	pmx_ts_suspend {
+		ts_int_suspend: ts_int_suspend {
+			pins_cmd_dat {
+				pinmux = <0x8700>;
+				slew-rate = <0x01>;
+				output-low;
+			};
+		};
+	};
+
+	ts_cs_active: ts_cs_active {
+		pins_cmd_dat {
+			pinmux = <0x6e01>;
+		};
+	};
+
+	ts_cs_suspend: ts_cs_suspend {
+		pins_cmd_dat {
+			pinmux = <0x6e00>;
+			slew-rate = <0x01>;
+			bias-pull-down;
+			output-low;
+		};
+	};
+
+	ts_spi_mode: ts_spimode {
+		pins_cmd_dat {
+			pinmux = <0x6d01 0x6e01 0x6f01 0x7001>;
+			drive-strength = <0x02>;
+		};
+	};
+};
+
+&spi2 {
+	status = "ok";
+	mediatek,pad-select = <0x00>;
+	mediatek,kthread-rt = <0x01>;
+
+	novatek@0 {
+		compatible = "novatek,NVT-ts-spi";
+		reg = <0x00>;
+		status = "ok";
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend", "pmx_ts_spimode";
+		pinctrl-0 = <&ts_cs_active>, <&ts_int_active>;
+		pinctrl-1 = <&ts_cs_suspend>, <&ts_int_suspend>;
+		pinctrl-2 = <&ts_spi_mode>;
+		spi-max-frequency = <9600000>;
+		super-resolution-factor = <0x0a>;
+		novatek,irq-gpio = <&pio 0x87 0x2001>;
+		novatek,swrst-n8-addr = <0x3f0fe>;
+		novatek,spi-rd-fast-addr = <0x3f310>;
+		novatek,touch-game-param-config1 = <0x02 0x02 0x01 0x02 0x01>;
+		novatek,touch-game-param-config2 = <0x02 0x02 0x02 0x02 0x01>;
+		novatek,touch-game-param-config3 = <0x02 0x02 0x03 0x02 0x01>;
+		novatek,touch-follow-performance-def = <0x03>;
+		novatek,touch-tap-sensitivity-def = <0x04>;
+		novatek,touch-aim-sensitivity-def = <0x03>;
+		novatek,touch-tap-stability-def = <0x03>;
+		novatek,touch-expert-array = <0x03 0x04 0x03 0x03 0x05 0x04 0x04 0x03 0x04 0x04 0x05 0x03>;
+		novatek,config-array-size = <0x02>;
+
+		novatek,cfg_0 {
+			novatek,tp-vendor = <0x46>;
+			novatek,display-maker = <0x36>;
+			novatek,fw-name = "novatek_nt36672e_l16s_fw01.bin";
+			novatek,mp-name = "novatek_nt36672e_l16s_mp01.bin";
+			novatek,clicknum-file-name = "nvt+tianma";
+		};
+
+		novatek,cfg_1 {
+			novatek,tp-vendor = <0x53>;
+			novatek,display-maker = <0x42>;
+			novatek,fw-name = "novatek_nt36672e_l16s_fw02.bin";
+			novatek,mp-name = "novatek_nt36672e_l16s_mp02.bin";
+			novatek,clicknum-file-name = "nvt+csot";
+		};
+	};
+};

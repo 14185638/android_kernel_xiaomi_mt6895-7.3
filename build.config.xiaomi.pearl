@@ -1,0 +1,10 @@
+DEVICE=pearl
+
+. ${ROOT_DIR}/${KERNEL_DIR}/build.config.xiaomi.common
+
+MAKE_GOALS="${MAKE_GOALS}
+vendor/mediatek/pearl.dtbo
+"
+FILES="${FILES}
+arch/arm64/boot/dts/vendor/mediatek/pearl.dtbo
+"

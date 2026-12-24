@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0
+# kconfig >= 6.9 writes string values to auto.conf without quotes,
+# so normalise before comparing against the vendor product names.
+PRODUCT_NAME := $(subst ",,$(CONFIG_BUILD_PRODUCT_NAME))
+
 subdir-ccflags-$(CONFIG_POWER_SUPPLY_DEBUG) := -DDEBUG
 
 power_supply-y				:= power_supply_core.o
@@ -135,3 +139,9 @@ obj-$(CONFIG_CHARGER_QCOM_SMB2)	+= qcom_smbx.o
 obj-$(CONFIG_FUEL_GAUGE_MM8013)	+= mm8013.o
 obj-$(CONFIG_MACSMC_POWER)	+= macsmc-power.o
 obj-$(CONFIG_CHARGER_MAX77759)	+= max77759_charger.o
+
+ifeq ($(PRODUCT_NAME),plato)
+obj-y += mediatek/plato/
+else
+obj-y += mediatek/
+endif

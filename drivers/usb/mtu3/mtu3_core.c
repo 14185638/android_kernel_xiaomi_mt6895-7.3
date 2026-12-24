@@ -661,9 +661,14 @@ static void mtu3_regs_init(struct mtu3 *mtu)
 	mtu3_writel(mbase, U3D_DEVICE_CONF, 0);
 	/* vbus detected by HW */
 	mtu3_clrbits(mbase, U3D_MISC_CTRL, VBUS_FRC_EN | VBUS_ON);
+
+	ssusb_set_force_vbus(mtu->ssusb, true);
 	/* use new QMU format when HW version >= 0x1003 */
 	if (mtu->gen2cp)
 		mtu3_writel(mbase, U3D_QFCR, ~0x0);
+
+	/* update txdeemph */
+	ssusb_set_txdeemph(mtu->ssusb);
 }
 
 static irqreturn_t mtu3_link_isr(struct mtu3 *mtu)
@@ -714,6 +719,9 @@ static irqreturn_t mtu3_link_isr(struct mtu3 *mtu)
 		break;
 	}
 	dev_dbg(mtu->dev, "%s: %s\n", __func__, usb_speed_string(udev_speed));
+	if (of_machine_is_compatible("xiaomi,xaga"))
+		dev_info_ratelimited(mtu->dev, "USB link speed event: %s\n",
+				     usb_speed_string(udev_speed));
 	mtu3_dbg_trace(mtu->dev, "link speed %s",
 		       usb_speed_string(udev_speed));
 
@@ -781,8 +789,11 @@ static irqreturn_t mtu3_u2_common_isr(struct mtu3 *mtu)
 	if (u2comm & RESUME_INTR)
 		mtu3_gadget_resume(mtu);
 
-	if (u2comm & RESET_INTR)
+	if (u2comm & RESET_INTR) {
+		if (of_machine_is_compatible("xiaomi,xaga"))
+			dev_info_ratelimited(mtu->dev, "USB2 reset received\n");
 		mtu3_gadget_reset(mtu);
+	}
 
 	return IRQ_HANDLED;
 }
@@ -884,11 +895,14 @@ static int mtu3_hw_init(struct mtu3 *mtu)
 
 	mtu3_regs_init(mtu);
 
+	ssusb_set_power_state(mtu->ssusb, MTU3_STATE_POWER_ON);
+
 	return 0;
 }
 
 static void mtu3_hw_exit(struct mtu3 *mtu)
 {
+	ssusb_set_power_state(mtu->ssusb, MTU3_STATE_POWER_OFF);
 	mtu3_device_disable(mtu);
 	mtu3_mem_free(mtu);
 }

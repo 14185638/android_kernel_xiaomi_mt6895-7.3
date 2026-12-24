@@ -1,0 +1,26 @@
+# kconfig >= 6.9 writes string values to auto.conf without quotes,
+# so normalise before comparing against the vendor product names.
+PRODUCT_NAME := $(subst ",,$(CONFIG_BUILD_PRODUCT_NAME))
+
+obj-$(CONFIG_MTK_VIDEO_LM3644)     += lm3644.o
+obj-$(CONFIG_MTK_VIDEO_KTD2687)     += ktd2687.o
+obj-$(CONFIG_MTK_VIDEO_KTD2687_LEFT)     += ktd2687_left.o
+obj-$(CONFIG_MTK_VIDEO_KTD2687_RIGHT)     += ktd2687_right.o
+MTK_CUSTOM_PATH := $(srctree)/drivers/misc/mediatek
+subdir-ccflags-y += \
+	-I$(MTK_CUSTOM_PATH)/flashlight
+
+ifeq ($(PRODUCT_NAME),xaga)
+subdir-ccflags-y += -DXAGA_CAM
+endif
+ifeq ($(PRODUCT_NAME),pearl)
+subdir-ccflags-y += -DPEARL_CAM
+endif
+
+ifneq ($(wildcard $(MTK_CUSTOM_PATH)/flashlight/v4l2/k6983v1_64_alpha),)
+obj-$(CONFIG_MTK_VIDEO_SY7806)     += k6983v1_64_alpha/sy7806.o
+endif
+
+ifneq ($(wildcard $(MTK_CUSTOM_PATH)/flashlight/v4l2/k6895v1_64_95t_alpha),)
+obj-$(CONFIG_MTK_VIDEO_KTD2687)    += k6895v1_64_95t_alpha/ktd2687.o
+endif

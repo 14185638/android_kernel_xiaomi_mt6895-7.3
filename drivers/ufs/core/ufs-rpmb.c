@@ -28,6 +28,8 @@ static const struct bus_type ufs_rpmb_bus_type = {
 	.name = "ufs_rpmb",
 };
 
+static bool ufs_rpmb_bus_registered;
+
 /* UFS RPMB device structure */
 struct ufs_rpmb_dev {
 	u8 region_id;
@@ -154,6 +156,15 @@ int ufs_rpmb_probe(struct ufs_hba *hba)
 	if (!hba->dev_info.device_id) {
 		dev_err(hba->dev, "UFS Device ID not available\n");
 		return -EINVAL;
+	}
+
+	if (!ufs_rpmb_bus_registered) {
+		ret = bus_register(&ufs_rpmb_bus_type);
+		if (ret) {
+			dev_err(hba->dev, "Failed to register ufs_rpmb bus: %d\n", ret);
+			return ret;
+		}
+		ufs_rpmb_bus_registered = true;
 	}
 
 	struct rpmb_descr descr = {

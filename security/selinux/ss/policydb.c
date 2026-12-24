@@ -2860,6 +2860,16 @@ int policydb_read(struct policydb *p, struct policy_file *fp)
 	}
 	p->reject_unknown = !!(le32_to_cpu(buf[1]) & REJECT_UNKNOWN);
 	p->allow_unknown = !!(le32_to_cpu(buf[1]) & ALLOW_UNKNOWN);
+#if defined(CONFIG_TARGET_PRODUCT_PEARL) || defined(CONFIG_TARGET_PRODUCT_YUECHU)
+	/*
+	 * Stock VNDK 31 (Android 12) binary sepolicy (policyvers <= 30) predates
+	 * Linux 6.x/7.3 permissions such as system:firmware_load, netlink:nlmsg,
+	 * bpf, and memfd_file. Keep all policy-defined Android 12 rules enforcing
+	 * while allowing undefined newer-kernel permissions for compatibility.
+	 */
+	if (p->policyvers <= 30 && !p->reject_unknown)
+		p->allow_unknown = 1;
+#endif
 
 	if (p->policyvers >= POLICYDB_VERSION_POLCAP) {
 		rc = ebitmap_read(&p->policycaps, fp);

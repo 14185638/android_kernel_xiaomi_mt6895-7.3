@@ -228,6 +228,13 @@ static const struct mtk_spi_compatible mt6991_compat = {
 	.ipm_design = true,
 };
 
+static const struct mtk_spi_compatible mt6983_compat = {
+	.need_pad_sel = true,
+	.enhance_timing = true,
+	.dma_ext = true,
+	.ipm_design = true,
+};
+
 /*
  * A piece of default chip info unless the platform
  * supplies it.
@@ -255,6 +262,9 @@ static const struct of_device_id mtk_spi_of_match[] = {
 	},
 	{ .compatible = "mediatek,mt6991-spi",
 		.data = (void *)&mt6991_compat,
+	},
+	{ .compatible = "mediatek,mt6983-spi",
+		.data = (void *)&mt6983_compat,
 	},
 	{ .compatible = "mediatek,mt7622-spi",
 		.data = (void *)&mt7622_compat,
@@ -507,6 +517,8 @@ static void mtk_spi_prepare_transfer(struct spi_controller *host,
 				     u32 speed_hz)
 {
 	u32 div, sck_time, reg_val;
+	struct spi_device *spi = host->cur_msg ? host->cur_msg->spi : NULL;
+	struct mtk_chip_config *chip_config = spi ? spi->controller_data : NULL;
 	struct mtk_spi *mdata = spi_controller_get_devdata(host);
 
 	if (speed_hz < mdata->spi_clk_hz / 2)
@@ -533,6 +545,53 @@ static void mtk_spi_prepare_transfer(struct spi_controller *host,
 		reg_val &= ~(0xff << SPI_CFG0_SCK_LOW_OFFSET);
 		reg_val |= (((sck_time - 1) & 0xff) << SPI_CFG0_SCK_LOW_OFFSET);
 		writel(reg_val, mdata->base + SPI_CFG0_REG);
+	}
+
+	/*
+	 * Clients may still describe their CS timing in chip_config, in SCK
+	 * cycles.  Upstream replaced that with the generic spi_delay interface
+	 * (spi->cs_setup/hold/inactive, programmed by
+	 * mtk_spi_set_hw_cs_timing()), but the MTK client drivers were only
+	 * ever converted for some of them, so honour chip_config here as well
+	 * instead of silently running them with zero CS setup/hold time.
+	 */
+	if (!chip_config)
+		return;
+
+	if (mdata->dev_comp->enhance_timing) {
+		if (chip_config->cs_holdtime) {
+			reg_val = readl(mdata->base + SPI_CFG0_REG);
+			reg_val &= ~(0xffff << SPI_ADJUST_CFG0_CS_HOLD_OFFSET);
+			reg_val |= (((chip_config->cs_holdtime - 1) & 0xffff)
+				   << SPI_ADJUST_CFG0_CS_HOLD_OFFSET);
+			writel(reg_val, mdata->base + SPI_CFG0_REG);
+		}
+		if (chip_config->cs_setuptime) {
+			reg_val = readl(mdata->base + SPI_CFG0_REG);
+			reg_val &= ~(0xffff << SPI_ADJUST_CFG0_CS_SETUP_OFFSET);
+			reg_val |= (((chip_config->cs_setuptime - 1) & 0xffff)
+				   << SPI_ADJUST_CFG0_CS_SETUP_OFFSET);
+			writel(reg_val, mdata->base + SPI_CFG0_REG);
+		}
+	} else {
+		if (chip_config->cs_holdtime || chip_config->cs_setuptime) {
+			reg_val = readl(mdata->base + SPI_CFG0_REG);
+			reg_val &= ~(0xff << SPI_CFG0_CS_HOLD_OFFSET);
+			reg_val |= (((chip_config->cs_holdtime - 1) & 0xff)
+				   << SPI_CFG0_CS_HOLD_OFFSET);
+			reg_val &= ~(0xff << SPI_CFG0_CS_SETUP_OFFSET);
+			reg_val |= (((chip_config->cs_setuptime - 1) & 0xff)
+				   << SPI_CFG0_CS_SETUP_OFFSET);
+			writel(reg_val, mdata->base + SPI_CFG0_REG);
+		}
+	}
+
+	if (chip_config->cs_idletime) {
+		reg_val = readl(mdata->base + SPI_CFG1_REG);
+		reg_val &= ~SPI_CFG1_CS_IDLE_MASK;
+		reg_val |= (((chip_config->cs_idletime - 1) & 0xff)
+			    << SPI_CFG1_CS_IDLE_OFFSET);
+		writel(reg_val, mdata->base + SPI_CFG1_REG);
 	}
 }
 
@@ -1272,8 +1331,13 @@ static int mtk_spi_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(mdata->spi_hclk), "failed to get hclk\n");
 
 	ret = clk_set_parent(mdata->sel_clk, mdata->parent_clk);
-	if (ret < 0)
+	if (ret < 0 && ret != -EINVAL)
 		return dev_err_probe(dev, ret, "failed to clk_set_parent\n");
+	/*
+	 * xaga: LK pre-configures the SPI_SEL mux and leaves SPI2 running,
+	 * and our embedded DTS uses fixed-clock stubs for the mux input, so
+	 * clk_set_parent returns -EINVAL here. Tolerate it.
+	 */
 
 	ret = clk_prepare_enable(mdata->spi_hclk);
 	if (ret < 0)
@@ -1475,6 +1539,31 @@ static const struct dev_pm_ops mtk_spi_pm = {
 	SYSTEM_SLEEP_PM_OPS(mtk_spi_suspend, mtk_spi_resume)
 	RUNTIME_PM_OPS(mtk_spi_runtime_suspend, mtk_spi_runtime_resume, NULL)
 };
+
+/*
+ * XIAOMI ADD: let a client gate the controller clock from outside a transfer.
+ * The fingerprint, ST54 (NFC) and P73 drivers call these through a local
+ * extern, so the symbols have to be exported from the controller driver.
+ */
+void mt_spi_disable_master_clk(struct spi_device *spidev)
+{
+	struct mtk_spi *ms;
+
+	ms = spi_controller_get_devdata(spidev->controller);
+
+	clk_disable_unprepare(ms->spi_clk);
+}
+EXPORT_SYMBOL(mt_spi_disable_master_clk);
+
+void mt_spi_enable_master_clk(struct spi_device *spidev)
+{
+	struct mtk_spi *ms;
+
+	ms = spi_controller_get_devdata(spidev->controller);
+
+	clk_prepare_enable(ms->spi_clk);
+}
+EXPORT_SYMBOL(mt_spi_enable_master_clk);
 
 static struct platform_driver mtk_spi_driver = {
 	.driver = {

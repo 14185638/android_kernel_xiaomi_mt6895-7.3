@@ -61,7 +61,67 @@ static u32 is_stream_off;
 #if IMGSYS_SECURE_ENABLE
 static u32 is_sec_task_create;
 #endif
-static struct imgsys_event_history event_hist[IMGSYS_CMDQ_SYNC_POOL_NUM];
+/* Dual-ABI support for 13T (aristotle) 140-slot IMGSYS sync token pool */
+#define IMGSYS_13T_EXTRA_POOL_NUM	40
+#define IMGSYS_13T_EXTRA_POOL_HW_BASE	800
+#define IMGSYS_13T_POOL_101		(IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_END + 1)
+#define IMGSYS_13T_POOL_140		(IMGSYS_13T_POOL_101 + IMGSYS_13T_EXTRA_POOL_NUM - 1)
+#define IMGSYS_13T_EVENT_MAX		(IMGSYS_CMDQ_EVENT_MAX + IMGSYS_13T_EXTRA_POOL_NUM)
+
+static struct imgsys_event_history event_hist[IMGSYS_CMDQ_SYNC_POOL_NUM + IMGSYS_13T_EXTRA_POOL_NUM];
+static bool imgsys_13t_event_abi;
+
+void imgsys_cmdq_set_13t_mode(bool enable)
+{
+	WRITE_ONCE(imgsys_13t_event_abi, enable);
+}
+
+static int imgsys_cmdq_resolve_event(u32 ev_idx, u16 *hw_event, int *pool_slot)
+{
+	if (pool_slot)
+		*pool_slot = -1;
+
+	if (!READ_ONCE(imgsys_13t_event_abi)) {
+		if (ev_idx >= IMGSYS_CMDQ_EVENT_MAX ||
+		    ev_idx >= ARRAY_SIZE(imgsys_event))
+			return -EINVAL;
+		*hw_event = imgsys_event[ev_idx].event;
+		if (pool_slot &&
+		    ev_idx >= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_POOL_START &&
+		    ev_idx <= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_END)
+			*pool_slot = ev_idx - IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_POOL_START;
+		return 0;
+	}
+
+	if (ev_idx <= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_END) {
+		if (ev_idx >= ARRAY_SIZE(imgsys_event))
+			return -EINVAL;
+		*hw_event = imgsys_event[ev_idx].event;
+		if (pool_slot && ev_idx >= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_POOL_START)
+			*pool_slot = ev_idx - IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_POOL_START;
+		return 0;
+	}
+
+	if (ev_idx >= IMGSYS_13T_POOL_101 && ev_idx <= IMGSYS_13T_POOL_140) {
+		*hw_event = (u16)(IMGSYS_13T_EXTRA_POOL_HW_BASE +
+				  (ev_idx - IMGSYS_13T_POOL_101));
+		if (pool_slot)
+			*pool_slot = ev_idx - IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_POOL_START;
+		return 0;
+	}
+
+	if (ev_idx > IMGSYS_13T_POOL_140 && ev_idx < IMGSYS_13T_EVENT_MAX) {
+		u32 mapped = ev_idx - IMGSYS_13T_EXTRA_POOL_NUM;
+
+		if (mapped >= IMGSYS_CMDQ_EVENT_MAX ||
+		    mapped >= ARRAY_SIZE(imgsys_event))
+			return -EINVAL;
+		*hw_event = imgsys_event[mapped].event;
+		return 0;
+	}
+
+	return -EINVAL;
+}
 
 void imgsys_cmdq_init(struct mtk_imgsys_dev *imgsys_dev, const int nr_imgsys_dev)
 {
@@ -155,9 +215,11 @@ void imgsys_cmdq_streamon(struct mtk_imgsys_dev *imgsys_dev)
 	for (idx = IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_START;
 		idx <= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_END; idx++)
 		cmdq_clear_event(imgsys_clt[0]->chan, imgsys_event[idx].event);
+	for (idx = 0; idx < IMGSYS_13T_EXTRA_POOL_NUM; idx++)
+		cmdq_clear_event(imgsys_clt[0]->chan,
+				 IMGSYS_13T_EXTRA_POOL_HW_BASE + idx);
 
-	memset((void *)event_hist, 0x0,
-		sizeof(struct imgsys_event_history)*IMGSYS_CMDQ_SYNC_POOL_NUM);
+	memset((void *)event_hist, 0x0, sizeof(event_hist));
 #if DVFS_QOS_READY
 	mtk_imgsys_mmqos_reset(imgsys_dev);
 #endif
@@ -242,23 +304,16 @@ static void imgsys_cmdq_cmd_dump(struct swfrm_info_t *frm_info, u32 frm_idx)
 				cmd[cmd_idx].u.address, cmd[cmd_idx].u.value, cmd[cmd_idx].u.mask);
 			break;
 		case IMGSYS_CMD_WAIT:
-			pr_info(
-			"%s: WAIT event(%d/%d) action(%d)\n", __func__,
-				cmd[cmd_idx].u.event, imgsys_event[cmd[cmd_idx].u.event].event,
-				cmd[cmd_idx].u.action);
-			break;
 		case IMGSYS_CMD_UPDATE:
-			pr_info(
-			"%s: UPDATE event(%d/%d) action(%d)\n", __func__,
-				cmd[cmd_idx].u.event, imgsys_event[cmd[cmd_idx].u.event].event,
-				cmd[cmd_idx].u.action);
+		case IMGSYS_CMD_ACQUIRE: {
+			u16 hw_ev = 0;
+
+			imgsys_cmdq_resolve_event(cmd[cmd_idx].u.event, &hw_ev, NULL);
+			pr_info("%s: CMD(%d) event(%d/%u) action(%d)\n", __func__,
+				cmd[cmd_idx].opcode, cmd[cmd_idx].u.event,
+				hw_ev, cmd[cmd_idx].u.action);
 			break;
-		case IMGSYS_CMD_ACQUIRE:
-			pr_info(
-			"%s: ACQUIRE event(%d/%d) action(%d)\n", __func__,
-				cmd[cmd_idx].u.event, imgsys_event[cmd[cmd_idx].u.event].event,
-				cmd[cmd_idx].u.action);
-			break;
+		}
 		case IMGSYS_CMD_TIME:
 			pr_info("%s: Get cmdq TIME stamp\n", __func__);
 		break;
@@ -1286,15 +1341,26 @@ int imgsys_cmdq_parser(struct swfrm_info_t *frm_info, struct cmdq_pkt *pkt,
 	pr_debug("%s: +, cmd(%d)\n", __func__, cmd->opcode);
 
 	do {
+		u16 hw_ev = 0;
+		int pool_slot = -1;
+
 		if ((u32)count >= remaining)
 			return -EINVAL; /* Missing STOP: never read beyond this stream. */
 		if (cmd->opcode == IMGSYS_CMD_WAIT || cmd->opcode == IMGSYS_CMD_UPDATE ||
 		    cmd->opcode == IMGSYS_CMD_ACQUIRE) {
-			if (cmd->u.event >= IMGSYS_CMDQ_EVENT_MAX ||
-			    cmd->u.event >= ARRAY_SIZE(imgsys_event))
+			if (imgsys_cmdq_resolve_event(cmd->u.event, &hw_ev, &pool_slot)) {
+				pr_info_ratelimited(
+					"%s: [ERROR] invalid event(%u) cmd(%d) act(%u) abi13t(%d) cnt(%d)\n",
+					__func__, cmd->u.event, cmd->opcode, cmd->u.action,
+					READ_ONCE(imgsys_13t_event_abi), count);
 				return -EINVAL;
-			if (cmd->opcode != IMGSYS_CMD_ACQUIRE && cmd->u.action > 1)
+			}
+			if (cmd->opcode != IMGSYS_CMD_ACQUIRE && cmd->u.action > 1) {
+				pr_info_ratelimited(
+					"%s: [ERROR] invalid action(%u) cmd(%d) event(%u) cnt(%d)\n",
+					__func__, cmd->u.action, cmd->opcode, cmd->u.event, count);
 				return -EINVAL;
+			}
 		}
 		switch (cmd->opcode) {
 		case IMGSYS_CMD_READ:
@@ -1330,15 +1396,13 @@ int imgsys_cmdq_parser(struct swfrm_info_t *frm_info, struct cmdq_pkt *pkt,
 			break;
 		case IMGSYS_CMD_WAIT:
 			pr_debug(
-				"%s: WAIT event(%d/%d) action(%d)\n",
-				__func__, cmd->u.event, imgsys_event[cmd->u.event].event,
+				"%s: WAIT event(%d/%u) action(%d)\n",
+				__func__, cmd->u.event, hw_ev,
 				cmd->u.action);
 			if (cmd->u.action == 1) {
-				cmdq_pkt_wfe(pkt, imgsys_event[cmd->u.event].event);
-				if ((cmd->u.event >= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_POOL_START) &&
-					(cmd->u.event <= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_END)) {
-					event = cmd->u.event -
-						IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_POOL_START;
+				cmdq_pkt_wfe(pkt, hw_ev);
+				if (pool_slot >= 0 && (u32)pool_slot < ARRAY_SIZE(event_hist)) {
+					event = (u32)pool_slot;
 					event_hist[event].st++;
 					event_hist[event].wait.req_fd = req_fd;
 					event_hist[event].wait.req_no = req_no;
@@ -1348,22 +1412,20 @@ int imgsys_cmdq_parser(struct swfrm_info_t *frm_info, struct cmdq_pkt *pkt,
 					event_hist[event].wait.pkt = pkt;
 				}
 			} else if (cmd->u.action == 0)
-				cmdq_pkt_wait_no_clear(pkt, imgsys_event[cmd->u.event].event);
+				cmdq_pkt_wait_no_clear(pkt, hw_ev);
 			else
 				pr_info("%s: [ERROR]Not Support wait action(%d)!\n",
 					__func__, cmd->u.action);
 			break;
 		case IMGSYS_CMD_UPDATE:
 			pr_debug(
-				"%s: UPDATE event(%d/%d) action(%d)\n",
-				__func__, cmd->u.event, imgsys_event[cmd->u.event].event,
+				"%s: UPDATE event(%d/%u) action(%d)\n",
+				__func__, cmd->u.event, hw_ev,
 				cmd->u.action);
 			if (cmd->u.action == 1) {
-				cmdq_pkt_set_event(pkt, imgsys_event[cmd->u.event].event);
-				if ((cmd->u.event >= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_POOL_START) &&
-					(cmd->u.event <= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_END)) {
-					event = cmd->u.event -
-						IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_POOL_START;
+				cmdq_pkt_set_event(pkt, hw_ev);
+				if (pool_slot >= 0 && (u32)pool_slot < ARRAY_SIZE(event_hist)) {
+					event = (u32)pool_slot;
 					event_hist[event].st--;
 					event_hist[event].set.req_fd = req_fd;
 					event_hist[event].set.req_no = req_no;
@@ -1373,16 +1435,16 @@ int imgsys_cmdq_parser(struct swfrm_info_t *frm_info, struct cmdq_pkt *pkt,
 					event_hist[event].set.pkt = pkt;
 				}
 			} else if (cmd->u.action == 0)
-				cmdq_pkt_clear_event(pkt, imgsys_event[cmd->u.event].event);
+				cmdq_pkt_clear_event(pkt, hw_ev);
 			else
 				pr_info("%s: [ERROR]Not Support update action(%d)!\n",
 					__func__, cmd->u.action);
 			break;
 		case IMGSYS_CMD_ACQUIRE:
 			pr_debug(
-				"%s: ACQUIRE event(%d/%d) action(%d)\n", __func__,
-				cmd->u.event, imgsys_event[cmd->u.event].event, cmd->u.action);
-				cmdq_pkt_acquire_event(pkt, imgsys_event[cmd->u.event].event);
+				"%s: ACQUIRE event(%d/%u) action(%d)\n", __func__,
+				cmd->u.event, hw_ev, cmd->u.action);
+				cmdq_pkt_acquire_event(pkt, hw_ev);
 			break;
 		case IMGSYS_CMD_TIME:
 			pr_debug(
@@ -1463,12 +1525,16 @@ void imgsys_cmdq_setevent(u64 u_id)
 
 void imgsys_cmdq_clearevent(int event_id)
 {
-	if ((event_id >= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_POOL_START) &&
-		(event_id <= IMGSYS_CMDQ_SYNC_TOKEN_IMGSYS_END)) {
+	u16 hw_ev = 0;
+	int pool_slot = -1;
+
+	if (event_id >= 0 &&
+	    !imgsys_cmdq_resolve_event((u32)event_id, &hw_ev, &pool_slot) &&
+	    pool_slot >= 0) {
 		cmdq_mbox_enable(imgsys_clt[0]->chan);
-		cmdq_clear_event(imgsys_clt[0]->chan, imgsys_event[event_id].event);
-		pr_debug("%s: cmdq_clear_event with (%d/%d)!\n",
-				__func__, event_id, imgsys_event[event_id].event);
+		cmdq_clear_event(imgsys_clt[0]->chan, hw_ev);
+		pr_debug("%s: cmdq_clear_event with (%d/%u)!\n",
+				__func__, event_id, hw_ev);
 		cmdq_mbox_disable(imgsys_clt[0]->chan);
 	} else {
 		pr_info("%s: [ERROR]unexpected event_id=(%d)!\n",

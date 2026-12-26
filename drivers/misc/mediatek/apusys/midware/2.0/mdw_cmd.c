@@ -166,8 +166,11 @@ static int mdw_cmd_get_cmdbufs(struct mdw_fpriv *mpriv, struct mdw_cmd *c)
 			acbs[j].size = ksubcmd->cmdbufs[j].size;
 		}
 
-		ret = mdw_dev_validation(mpriv, ksubcmd->info->type,
-			acbs, ksubcmd->info->num_cmdbufs);
+		if (c->is_13t && ksubcmd->info->type == APUSYS_DEVICE_MVPU)
+			ret = 0;
+		else
+			ret = mdw_dev_validation(mpriv, ksubcmd->info->type,
+				acbs, ksubcmd->info->num_cmdbufs);
 		kfree(acbs);
 		acbs = NULL;
 		if (ret)
@@ -396,14 +399,18 @@ static int mdw_cmd_sanity_check(struct mdw_cmd *c)
 		return -EINVAL;
 	}
 
-	if (c->exec_infos->size != sizeof(struct mdw_cmd_exec_info) +
-		c->num_subcmds * sizeof(struct mdw_subcmd_exec_info)) {
-		mdw_drv_err("s(0x%llx)cmd invalid(0x%llx/0x%llx) einfo(%u/%u)\n",
-			(uint64_t)c->mpriv, c->uid, c->kid,
-			c->exec_infos->size,
-			sizeof(struct mdw_cmd_exec_info) +
-			c->num_subcmds * sizeof(struct mdw_subcmd_exec_info));
-		return -EINVAL;
+	{
+		size_t sc_sz = c->is_13t ? MDW_SUBCMD_EXEC_INFO_13T_SIZE :
+			sizeof(struct mdw_subcmd_exec_info);
+		size_t exp_sz = sizeof(struct mdw_cmd_exec_info) +
+			c->num_subcmds * sc_sz;
+
+		if (c->exec_infos->size != exp_sz) {
+			mdw_drv_err("s(0x%llx)cmd invalid(0x%llx/0x%llx) einfo(%u/%zu)\n",
+				(uint64_t)c->mpriv, c->uid, c->kid,
+				c->exec_infos->size, exp_sz);
+			return -EINVAL;
+		}
 	}
 
 	return 0;
@@ -569,6 +576,21 @@ static int mdw_cmd_complete(struct mdw_cmd *c, int ret)
 			c->einfos->c.total_us, c->pid, c->tgid);
 	}
 
+	if (c->is_13t && c->einfos && c->num_subcmds) {
+		uint32_t i;
+
+		for (i = c->num_subcmds; i > 0; i--) {
+			uint32_t idx = i - 1;
+			struct mdw_subcmd_exec_info tmp =
+				((struct mdw_subcmd_exec_info *)&c->einfos->sc)[idx];
+			uint8_t *dst = (uint8_t *)&c->einfos->sc +
+				idx * MDW_SUBCMD_EXEC_INFO_13T_SIZE;
+
+			memset(dst, 0, MDW_SUBCMD_EXEC_INFO_13T_SIZE);
+			memcpy(dst, &tmp, sizeof(tmp));
+		}
+	}
+
 	mutex_unlock(&c->mtx);
 	mdw_cmd_delete(c);
 
@@ -590,8 +612,8 @@ static void mdw_cmd_trigger_func(struct work_struct *wk)
 	mdw_cmd_run(c->mpriv, c);
 }
 
-static struct mdw_cmd *mdw_cmd_create(struct mdw_fpriv *mpriv,
-	union mdw_cmd_args *args)
+static struct mdw_cmd *mdw_cmd_create_common(struct mdw_fpriv *mpriv,
+	union mdw_cmd_args *args, bool is_13t)
 {
 	struct mdw_cmd_in *in = (struct mdw_cmd_in *)args;
 	struct mdw_cmd *c = NULL;
@@ -611,6 +633,7 @@ static struct mdw_cmd *mdw_cmd_create(struct mdw_fpriv *mpriv,
 		goto out;
 
 	c->mpriv = mpriv;
+	c->is_13t = is_13t;
 
 	/* setup cmd info */
 	c->pid = current->pid;
@@ -642,10 +665,44 @@ static struct mdw_cmd *mdw_cmd_create(struct mdw_fpriv *mpriv,
 	c->subcmds = kzalloc(c->num_subcmds * sizeof(*c->subcmds), GFP_KERNEL);
 	if (!c->subcmds)
 		goto put_execinfos;
-	if (copy_from_user(c->subcmds, (void __user *)in->exec.subcmd_infos,
-		c->num_subcmds * sizeof(*c->subcmds))) {
-		mdw_drv_err("copy subcmds fail\n");
-		goto free_subcmds;
+	if (is_13t) {
+		struct mdw_subcmd_info_13t *sc13t;
+		uint32_t i;
+
+		sc13t = kcalloc(c->num_subcmds, sizeof(*sc13t), GFP_KERNEL);
+		if (!sc13t)
+			goto free_subcmds;
+		if (copy_from_user(sc13t, (void __user *)in->exec.subcmd_infos,
+			c->num_subcmds * sizeof(*sc13t))) {
+			kfree(sc13t);
+			mdw_drv_err("copy 13t subcmds fail\n");
+			goto free_subcmds;
+		}
+		for (i = 0; i < c->num_subcmds; i++) {
+			c->subcmds[i].type = sc13t[i].type;
+			c->subcmds[i].suggest_time = sc13t[i].suggest_time;
+			c->subcmds[i].vlm_usage = sc13t[i].vlm_usage;
+			c->subcmds[i].vlm_ctx_id = sc13t[i].vlm_ctx_id;
+			c->subcmds[i].vlm_force = sc13t[i].vlm_force;
+			c->subcmds[i].boost = sc13t[i].boost;
+			c->subcmds[i].turbo_boost = sc13t[i].turbo_boost;
+			c->subcmds[i].min_boost = sc13t[i].min_boost;
+			c->subcmds[i].max_boost = sc13t[i].max_boost;
+			c->subcmds[i].hse_en = sc13t[i].hse_en;
+			c->subcmds[i].pack_id = sc13t[i].pack_id;
+			c->subcmds[i].driver_time = sc13t[i].driver_time;
+			c->subcmds[i].ip_time = sc13t[i].ip_time;
+			c->subcmds[i].bw = sc13t[i].bw;
+			c->subcmds[i].num_cmdbufs = sc13t[i].num_cmdbufs;
+			c->subcmds[i].cmdbufs = sc13t[i].cmdbufs;
+		}
+		kfree(sc13t);
+	} else {
+		if (copy_from_user(c->subcmds, (void __user *)in->exec.subcmd_infos,
+			c->num_subcmds * sizeof(*c->subcmds))) {
+			mdw_drv_err("copy subcmds fail\n");
+			goto free_subcmds;
+		}
 	}
 	if (mdw_cmd_sc_sanity_check(c)) {
 		mdw_drv_err("sc sanity check fail\n");
@@ -714,22 +771,25 @@ out:
 	return c;
 }
 
-static int mdw_cmd_ioctl_run(struct mdw_fpriv *mpriv, union mdw_cmd_args *args)
+static int mdw_cmd_ioctl_run_common(struct mdw_fpriv *mpriv,
+	union mdw_cmd_args *args, bool is_13t, uint64_t *out_kid)
 {
 	struct mdw_cmd_in *in = (struct mdw_cmd_in *)args;
 	struct mdw_cmd *c = NULL;
 	struct sync_file *sync_file = NULL;
 	int ret = 0, fd = 0, wait_fd = 0;
+	uint64_t kid = 0;
 
 	/* get wait fd */
 	wait_fd = in->exec.fence;
 
-	c = mdw_cmd_create(mpriv, args);
+	c = mdw_cmd_create_common(mpriv, args, is_13t);
 	if (!c) {
 		mdw_drv_err("create cmd fail\n");
 		ret = -EINVAL;
 		goto out;
 	}
+	kid = c->kid;
 	memset(args, 0, sizeof(*args));
 
 	/* get sync_file fd */
@@ -765,6 +825,8 @@ static int mdw_cmd_ioctl_run(struct mdw_fpriv *mpriv, union mdw_cmd_args *args)
 	/* assign fd */
 	fd_install(fd, sync_file->file);
 	args->out.exec.fence = fd;
+	if (out_kid)
+		*out_kid = kid;
 	mdw_flw_debug("async fd(%d)\n", fd);
 	goto out;
 
@@ -785,7 +847,7 @@ int mdw_cmd_ioctl(struct mdw_fpriv *mpriv, void *data)
 
 	switch (args->in.op) {
 	case MDW_CMD_IOCTL_RUN:
-		ret = mdw_cmd_ioctl_run(mpriv, args);
+		ret = mdw_cmd_ioctl_run_common(mpriv, args, false, NULL);
 		break;
 
 	default:
@@ -794,5 +856,46 @@ int mdw_cmd_ioctl(struct mdw_fpriv *mpriv, void *data)
 	}
 	mdw_flw_debug("done\n");
 
+	return ret;
+}
+
+int mdw_cmd_ioctl_13t(struct mdw_fpriv *mpriv, void *data)
+{
+	union mdw_cmd_args_13t *a13 = (union mdw_cmd_args_13t *)data;
+	union mdw_cmd_args ax;
+	uint64_t kid = 0;
+	int ret = 0;
+
+	if (a13->in.op == MDW_CMD_IOCTL_DEL_13T) {
+		memset(a13, 0, sizeof(*a13));
+		return 0;
+	}
+	if (a13->in.op != MDW_CMD_IOCTL_RUN)
+		return -EINVAL;
+
+	memset(&ax, 0, sizeof(ax));
+	ax.in.op = MDW_CMD_IOCTL_RUN;
+	ax.in.exec.usr_id = a13->in.exec.uid;
+	ax.in.exec.uid = a13->in.exec.uid;
+	ax.in.exec.priority = a13->in.exec.priority;
+	ax.in.exec.hardlimit = a13->in.exec.hardlimit;
+	ax.in.exec.softlimit = a13->in.exec.softlimit;
+	ax.in.exec.power_save = a13->in.exec.power_save;
+	ax.in.exec.power_plcy = a13->in.exec.power_plcy;
+	ax.in.exec.power_dtime = a13->in.exec.power_dtime;
+	ax.in.exec.app_type = a13->in.exec.app_type;
+	ax.in.exec.flags = a13->in.exec.flags;
+	ax.in.exec.num_subcmds = a13->in.exec.num_subcmds;
+	ax.in.exec.subcmd_infos = a13->in.exec.subcmd_infos;
+	ax.in.exec.adj_matrix = a13->in.exec.adj_matrix;
+	ax.in.exec.fence = a13->in.exec.fence;
+	ax.in.exec.exec_infos = a13->in.exec.exec_infos;
+
+	ret = mdw_cmd_ioctl_run_common(mpriv, &ax, true, &kid);
+	memset(a13, 0, sizeof(*a13));
+	if (!ret) {
+		a13->out.exec.id = kid;
+		a13->out.exec.fence = ax.out.exec.fence;
+	}
 	return ret;
 }

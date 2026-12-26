@@ -291,6 +291,7 @@ struct mdw_cmd {
 	struct mdw_fence *fence;
 	struct work_struct t_wk;
 	struct dma_fence *wait_fence;
+	bool is_13t;
 };
 
 struct mdw_dev_func {
@@ -335,6 +336,7 @@ long mdw_ioctl(struct file *filep, unsigned int cmd, unsigned long arg);
 int mdw_hs_ioctl(struct mdw_fpriv *mpriv, void *data);
 int mdw_mem_ioctl(struct mdw_fpriv *mpriv, void *data);
 int mdw_cmd_ioctl(struct mdw_fpriv *mpriv, void *data);
+int mdw_cmd_ioctl_13t(struct mdw_fpriv *mpriv, void *data);
 int mdw_util_ioctl(struct mdw_fpriv *mpriv, void *data);
 
 void mdw_cmd_mpriv_release(struct mdw_fpriv *mpriv);

@@ -6,6 +6,7 @@
 
 &spk2 {
 	irq-gpio = <&pio 15 0>;
+	/delete-property/ reset-gpio;
 	/delete-property/ spk-sw-gpio;
 };
 /*Audio Config tfa end*/

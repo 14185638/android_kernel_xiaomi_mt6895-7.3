@@ -319,6 +319,7 @@ struct wireless_dev *mtk_p2p_cfg80211_add_iface(struct wiphy *wiphy,
 		kalMemCopy(prWdev,
 			gprP2pWdev[u4Idx],
 			sizeof(struct wireless_dev));
+		prWdev->registered = false;
 		prWdev->netdev = prNewNetDevice;
 		prWdev->iftype = type;
 		prNewNetDevice->ieee80211_ptr = prWdev;
@@ -1199,10 +1200,9 @@ int mtk_p2p_cfg80211_scan(struct wiphy *wiphy,
 			"[%u] Requesting channel number:%d.\n",
 				ucBssIdx, request->n_channels);
 
+		prRfChannelInfo = prMsgScanRequest->arChannelListInfo;
 		for (u4Idx = 0; u4Idx < request->n_channels; u4Idx++) {
 			/* Translate Freq from MHz to channel number. */
-			prRfChannelInfo =
-				&(prMsgScanRequest->arChannelListInfo[u4Idx]);
 			prChannel = request->channels[u4Idx];
 
 			prRfChannelInfo->ucChannelNum =
@@ -1249,10 +1249,6 @@ int mtk_p2p_cfg80211_scan(struct wiphy *wiphy,
 		prSsid = request->ssids;
 		prSsidStruct = (struct P2P_SSID_STRUCT *) prRfChannelInfo;
 		if (request->n_ssids) {
-			ASSERT((unsigned long) prSsidStruct
-				== (unsigned long)
-				&(prMsgScanRequest->arChannelListInfo[u4Idx]));
-
 			prMsgScanRequest->prSSID = prSsidStruct;
 		}
 

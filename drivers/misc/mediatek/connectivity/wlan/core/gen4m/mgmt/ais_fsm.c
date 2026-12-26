@@ -6906,10 +6906,12 @@ void aisSendNeighborRequest(struct ADAPTER *prAdapter,
 	struct BSS_INFO *prBssInfo
 		= aisGetAisBssInfo(prAdapter, ucBssIndex);
 
+	uint8_t *pucSsidDst = aucBuffer +
+		offsetof(struct SUB_ELEMENT_LIST, rSubIE.aucOptInfo);
 	kalMemZero(aucBuffer, sizeof(aucBuffer));
 	prSSIDIE = (struct SUB_ELEMENT_LIST *)&aucBuffer[0];
 	prSSIDIE->rSubIE.ucSubID = ELEM_ID_SSID;
-	COPY_SSID(&prSSIDIE->rSubIE.aucOptInfo[0], prSSIDIE->rSubIE.ucLength,
+	COPY_SSID(pucSsidDst, prSSIDIE->rSubIE.ucLength,
 		  prBssInfo->aucSSID, prBssInfo->ucSSIDLen);
 	rrmTxNeighborReportRequest(prAdapter, prBssInfo->prStaRecOfAP,
 				   prSSIDIE);

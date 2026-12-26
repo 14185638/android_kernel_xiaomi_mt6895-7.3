@@ -1441,6 +1441,180 @@ static void imgsys_runner_func(void *data)
 	mtk_imgsys_job_put(req, pipe);
 }
 
+/* Dual-ABI support for 13T (aristotle) swfrm_info_t (0x2a90, without req_sbuf_kva) */
+#define SWFRM_13T_SHADOW_MAX	256
+
+struct swfrm_info_13t {
+	uint32_t req_sbuf_goft;
+	int swfrminfo_ridx;
+	int request_fd;
+	int request_no;
+	int frame_no;
+	uint64_t frm_owner;
+	uint8_t is_secReq;
+	int fps;
+	int cb_frmcnt;
+	int total_taskcnt;
+	int exp_totalcb_cnt;
+	int handle;
+	uint64_t req_vaddr;
+	int sync_id;
+	int total_frmnum;
+	struct img_swfrm_info user_info[TIME_MAX];
+	uint8_t is_earlycb;
+	int earlycb_sidx;
+	uint8_t is_lastfrm;
+	int8_t group_id;
+	int8_t batchnum;
+	int8_t is_sent;
+	void *req;
+	void *pipe;
+	uint32_t fail_uinfo_idx;
+	int8_t fail_isHWhang;
+	struct timeval eqtime;
+	int chan_id;
+	char *hw_ts_log;
+};
+
+static struct swfrm_info_t *s_13t_swfrm_shadow[SWFRM_13T_SHADOW_MAX];
+static DEFINE_MUTEX(s_13t_swfrm_lock);
+
+static bool imgsys_rec_magic_ok(void *base, size_t size, u64 off)
+{
+	const u32 *p;
+
+	if (!imgsys_gce_span(size, off, 0x46b0, 8))
+		return false;
+	p = (const u32 *)((const char *)base + off);
+	return READ_ONCE(p[0]) == 0x5A5A5A5A &&
+	       READ_ONCE(p[2]) == 0x55AA55AA &&
+	       READ_ONCE(p[6]) == 0xAA55AA55;
+}
+
+static struct swfrm_info_t *imgsys_get_13t_shadow(int ridx)
+{
+	struct swfrm_info_t *slot;
+
+	if (ridx < 0 || ridx >= SWFRM_13T_SHADOW_MAX)
+		return NULL;
+	slot = READ_ONCE(s_13t_swfrm_shadow[ridx]);
+	if (likely(slot))
+		return slot;
+	mutex_lock(&s_13t_swfrm_lock);
+	slot = s_13t_swfrm_shadow[ridx];
+	if (!slot) {
+		slot = vzalloc(sizeof(*slot));
+		if (slot)
+			WRITE_ONCE(s_13t_swfrm_shadow[ridx], slot);
+	}
+	mutex_unlock(&s_13t_swfrm_lock);
+	return slot;
+}
+
+static struct swfrm_info_t *imgsys_translate_13t_frame(void *gce_virt,
+						       size_t gce_size,
+						       u32 offset)
+{
+	struct swfrm_info_13t *v2;
+	struct swfrm_info_t *kf;
+	int frames, ridx;
+
+	BUILD_BUG_ON(sizeof(struct swfrm_info_13t) != 0x2a90);
+	BUILD_BUG_ON(offsetof(struct swfrm_info_13t, swfrminfo_ridx) != 0x04);
+	BUILD_BUG_ON(offsetof(struct swfrm_info_13t, request_fd) != 0x08);
+	BUILD_BUG_ON(offsetof(struct swfrm_info_13t, frm_owner) != 0x18);
+	BUILD_BUG_ON(offsetof(struct swfrm_info_13t, fps) != 0x24);
+	BUILD_BUG_ON(offsetof(struct swfrm_info_13t, total_frmnum) != 0x44);
+	BUILD_BUG_ON(offsetof(struct swfrm_info_13t, user_info) != 0x48);
+	BUILD_BUG_ON(offsetof(struct swfrm_info_13t, batchnum) != 0x2a52);
+	BUILD_BUG_ON(offsetof(struct swfrm_info_13t, eqtime) != 0x2a70);
+
+	if (!imgsys_gce_span(gce_size, offset, sizeof(*v2), __alignof__(*v2))) {
+		pr_info("imgsys_13t_drop: step=span off=0x%x gce=0x%zx\n", offset, gce_size);
+		return NULL;
+	}
+	v2 = (struct swfrm_info_13t *)((char *)gce_virt + offset);
+	frames = READ_ONCE(v2->total_frmnum);
+	ridx = READ_ONCE(v2->swfrminfo_ridx);
+	if (frames <= 0 || frames > TIME_MAX || ridx < 0 || ridx >= SWFRM_13T_SHADOW_MAX) {
+		pr_info("imgsys_13t_drop: step=hdr off=0x%x frames=%d ridx=%d gid=%d\n",
+			offset, frames, ridx, v2->group_id);
+		return NULL;
+	}
+	if (!imgsys_rec_magic_ok(gce_virt, gce_size, READ_ONCE(v2->user_info[0].sw_goft))) {
+		u64 goft0 = READ_ONCE(v2->user_info[0].sw_goft);
+		const u32 *p = imgsys_gce_span(gce_size, goft0, 32, 4) ?
+			(const u32 *)((const char *)gce_virt + goft0) : NULL;
+		pr_info("imgsys_13t_drop: step=magic off=0x%x frames=%d ridx=%d gid=%d goft0=0x%llx bwoft0=0x%llx m=%08x/%08x/%08x\n",
+			offset, frames, ridx, v2->group_id, goft0,
+			(u64)READ_ONCE(v2->user_info[0].sw_bwoft),
+			p ? READ_ONCE(p[0]) : 0, p ? READ_ONCE(p[2]) : 0, p ? READ_ONCE(p[6]) : 0);
+		return NULL;
+	}
+	kf = imgsys_get_13t_shadow(ridx);
+	if (!kf)
+		return NULL;
+	kf->req_sbuf_goft = offset;
+	kf->req_sbuf_kva = kf;
+	kf->swfrminfo_ridx = ridx;
+	kf->request_fd = v2->request_fd;
+	kf->request_no = v2->request_no;
+	kf->frame_no = v2->frame_no;
+	kf->frm_owner = v2->frm_owner;
+	kf->is_secReq = v2->is_secReq;
+	kf->fps = v2->fps;
+	kf->cb_frmcnt = v2->cb_frmcnt;
+	kf->total_taskcnt = v2->total_taskcnt;
+	kf->exp_totalcb_cnt = v2->exp_totalcb_cnt;
+	kf->handle = v2->handle;
+	kf->req_vaddr = v2->req_vaddr;
+	kf->sync_id = v2->sync_id;
+	kf->total_frmnum = frames;
+	memcpy(kf->user_info, v2->user_info, frames * sizeof(struct img_swfrm_info));
+	kf->is_earlycb = v2->is_earlycb;
+	kf->earlycb_sidx = v2->earlycb_sidx;
+	kf->is_lastfrm = v2->is_lastfrm;
+	kf->group_id = v2->group_id;
+	/* 13T taskhandler can assign group_id >= 10 (e.g. 10 for MFNR0);
+	 * fold extra 13T groups onto valid xaga GCE threads 9..1 (avoiding 0).
+	 */
+	if (kf->group_id >= 10)
+		kf->group_id = 9 - ((kf->group_id - 10) % 9);
+	kf->batchnum = v2->batchnum;
+	kf->is_sent = v2->is_sent;
+	kf->req = v2->req;
+	kf->pipe = v2->pipe;
+	kf->fail_uinfo_idx = v2->fail_uinfo_idx;
+	kf->fail_isHWhang = v2->fail_isHWhang;
+	kf->eqtime = v2->eqtime;
+	kf->chan_id = v2->chan_id;
+	kf->hw_ts_log = v2->hw_ts_log;
+	if (imgsys_cmdq_validate_frame(kf, gce_virt, gce_size)) {
+		int i;
+		pr_info("imgsys_13t_drop: step=val off=0x%x frames=%d ridx=%d gid=%d own=0x%llx\n",
+			offset, frames, ridx, kf->group_id, kf->frm_owner);
+		for (i = 0; i < frames; i++) {
+			struct img_swfrm_info *u = &kf->user_info[i];
+			u64 go = u->sw_goft, bw = u->sw_bwoft;
+			const u32 *p = imgsys_gce_span(gce_size, go, 0x46b0, 8) ?
+				(const u32 *)((const char *)gce_virt + go) : NULL;
+			u32 cmd_off = p ? READ_ONCE(p[1]) : 0;
+			u32 cur_len = p ? READ_ONCE(p[11]) : 0;
+			if (!p || !imgsys_gce_span(gce_size, bw, 0x3ec, 1) ||
+			    cmd_off < 0x46b0 || !cur_len || (cur_len % 24) ||
+			    !imgsys_gce_span(gce_size - go, cmd_off, cur_len, 8)) {
+				pr_info("imgsys_13t_drop:   bad[%d/%d] is_ts=%u hw=0x%x goft=0x%llx bwoft=0x%llx cmd_off=0x%x cur_len=0x%x max_len=0x%x hdr=0x%x\n",
+					i, frames, u->is_time_shared, u->hw_comb, go, bw,
+					cmd_off, cur_len, p ? READ_ONCE(p[10]) : 0,
+					p ? READ_ONCE(p[0]) : 0);
+				break;
+			}
+		}
+		return NULL;
+	}
+	return kf;
+}
+
 static void imgsys_scp_handler(void *data, unsigned int len, void *priv)
 {
 	int job_id;
@@ -1473,15 +1647,33 @@ static void imgsys_scp_handler(void *data, unsigned int len, void *priv)
 	swbuf_data = (struct img_sw_buffer *)data;
 	if (mtk_hcp_acquire_gce_region(imgsys_dev->scp_pdev, &gce_virt, &gce_size))
 		return;
-	if (!imgsys_gce_span(gce_size, swbuf_data->offset, sizeof(*swfrm_info),
-			     __alignof__(*swfrm_info)))
-		goto release_region;
-	swfrm_info = (void *)((char *)gce_virt + swbuf_data->offset);
-	if (imgsys_cmdq_validate_frame(swfrm_info, gce_virt, gce_size))
-		goto release_region;
+	if (imgsys_gce_span(gce_size, swbuf_data->offset, sizeof(*swfrm_info),
+			    __alignof__(*swfrm_info))) {
+		struct swfrm_info_t *v1 = (void *)((char *)gce_virt + swbuf_data->offset);
+		int v1_frames = READ_ONCE(v1->total_frmnum);
 
-	swfrm_info->req_sbuf_goft = swbuf_data->offset;
-	swfrm_info->req_sbuf_kva = gce_virt + (swbuf_data->offset);
+		if (v1_frames > 0 && v1_frames <= TIME_MAX &&
+		    imgsys_rec_magic_ok(gce_virt, gce_size,
+					READ_ONCE(v1->user_info[0].sw_goft)) &&
+		    !imgsys_cmdq_validate_frame(v1, gce_virt, gce_size)) {
+			swfrm_info = v1;
+			swfrm_info->req_sbuf_goft = swbuf_data->offset;
+			swfrm_info->req_sbuf_kva = v1;
+			imgsys_cmdq_set_13t_mode(false);
+		}
+	}
+	if (!swfrm_info) {
+		swfrm_info = imgsys_translate_13t_frame(gce_virt, gce_size,
+							swbuf_data->offset);
+		if (!swfrm_info) {
+			pr_info_ratelimited(
+				"%s: drop invalid swfrm offset=0x%x gce_size=0x%zx\n",
+				__func__, swbuf_data->offset, gce_size);
+			goto release_region;
+		}
+		imgsys_cmdq_set_13t_mode(true);
+	}
+	/* swfrm_info->req_sbuf_goft & req_sbuf_kva set above */
 
 #if MTK_CM4_SUPPORT == 0
 

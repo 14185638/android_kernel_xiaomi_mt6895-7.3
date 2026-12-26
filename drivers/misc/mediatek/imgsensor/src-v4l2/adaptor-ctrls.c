@@ -16,6 +16,109 @@
 #define sizeof_u32(__struct_name__) (sizeof(__struct_name__) / sizeof(u32))
 #define sizeof_u16(__struct_name__) (sizeof(__struct_name__) / sizeof(u16))
 
+/* === 13T (aristotle / MT6896 ISP7.1 v2) dual-ABI V4L2 sensor compat === */
+#define V4L2_CID_USER_MTK_SENSOR_BASE_13T	(V4L2_CID_USER_MTK_CAM_BASE + 0x250)
+#define V4L2_CID_MTK_TEMPERATURE_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 1)
+#define V4L2_CID_MTK_ANTI_FLICKER_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 2)
+#define V4L2_CID_MTK_AWB_GAIN_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 3)
+#define V4L2_CID_MTK_SHUTTER_GAIN_SYNC_13T	(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 4)
+#define V4L2_CID_MTK_DUAL_GAIN_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 5)
+#define V4L2_CID_MTK_IHDR_SHUTTER_GAIN_13T	(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 6)
+#define V4L2_CID_MTK_HDR_SHUTTER_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 7)
+#define V4L2_CID_MTK_SHUTTER_FRAME_LENGTH_13T	(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 8)
+#define V4L2_CID_MTK_PDFOCUS_AREA_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 9)
+#define V4L2_CID_MTK_HDR_ATR_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 10)
+#define V4L2_CID_MTK_HDR_TRI_SHUTTER_13T	(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 11)
+#define V4L2_CID_MTK_HDR_TRI_GAIN_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 12)
+#define V4L2_CID_MTK_MAX_FPS_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 13)
+#define V4L2_CID_MTK_STAGGER_AE_CTRL_13T	(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 14)
+#define V4L2_CID_SEAMLESS_SCENARIOS_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 15)
+#define V4L2_CID_MTK_STAGGER_INFO_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 16)
+#define V4L2_CID_STAGGER_TARGET_SCENARIO_13T	(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 17)
+#define V4L2_CID_START_SEAMLESS_SWITCH_13T	(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 18)
+#define V4L2_CID_MTK_DEBUG_CMD_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 19)
+#define V4L2_CID_MAX_EXP_TIME_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 20)
+#define V4L2_CID_MTK_SENSOR_PIXEL_RATE_13T	(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 21)
+#define V4L2_CID_MTK_FRAME_DESC_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 22)
+#define V4L2_CID_MTK_SENSOR_STATIC_PARAM_13T	(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 23)
+#define V4L2_CID_MTK_SENSOR_POWER_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 24)
+#define V4L2_CID_MTK_MSTREAM_MODE_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 25)
+#define V4L2_CID_MTK_N_1_MODE_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 26)
+#define V4L2_CID_MTK_SENSOR_TEST_PATTERN_DATA_13T (V4L2_CID_USER_MTK_SENSOR_BASE_13T + 27)
+#define V4L2_CID_MTK_SENSOR_RESET_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 28)
+#define V4L2_CID_MTK_SENSOR_INIT_13T		(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 29)
+#define V4L2_CID_MTK_SOF_TIMEOUT_VALUE_13T	(V4L2_CID_USER_MTK_SENSOR_BASE_13T + 30)
+
+struct mtk_shutter_gain_sync_13t {
+	__u64 shutter;
+	__u32 gain;
+	__u32 _pad;
+};
+
+struct mtk_ihdr_shutter_gain_13t {
+	__u64 le_shutter;
+	__u64 se_shutter;
+	__u32 gain;
+	__u32 _pad;
+};
+
+struct mtk_shutter_frame_length_13t {
+	__u64 shutter;
+	__u32 frame_length;
+	__u32 auto_extend_en;
+};
+
+struct mtk_hdr_exposure_13t {
+	__u64 arr[IMGSENSOR_STAGGER_EXPOSURE_CNT];
+};
+
+struct mtk_hdr_ae_13t {
+	struct mtk_hdr_exposure_13t exposure;
+	struct mtk_hdr_gain gain;
+	__u32 _pad0;
+	struct mtk_hdr_exposure_13t w_exposure;
+	struct mtk_hdr_gain w_gain;
+	__u32 actions;
+	__u32 subsample_tags;
+	__u32 req_id;
+	__u32 _pad1;
+	__u32 _pad2;
+};
+
+struct mtk_seamless_switch_param_13t {
+	struct mtk_hdr_ae_13t ae_ctrl[2];
+	struct mtk_awb_gain awb_gain;
+	__u32 frame_length[2];
+	__u32 target_scenario_id;
+	__u32 _pad;
+};
+
+struct mtk_sensor_static_param_13t {
+	__u32 scenario_id;
+	__u32 fps;
+	__u32 orientation;
+	__u32 vblank;
+	__u32 hblank;
+	__u32 pixelrate;
+	__u32 cust_pixelrate;
+	__u32 ext0;
+	__u32 ext1;
+};
+
+static inline void mtk_hdr_ae_13t_to_v1(const struct mtk_hdr_ae_13t *src,
+					struct mtk_hdr_ae *dst)
+{
+	int i;
+
+	memset(dst, 0, sizeof(*dst));
+	for (i = 0; i < IMGSENSOR_STAGGER_EXPOSURE_CNT; i++) {
+		dst->exposure.arr[i] = (__u32)src->exposure.arr[i];
+		dst->gain.arr[i] = src->gain.arr[i];
+	}
+	dst->actions = src->actions;
+	dst->subsample_tags = src->subsample_tags;
+}
+
 #ifdef V4L2_CID_PD_PIXEL_REGION
 static int g_pd_pixel_region(struct adaptor_ctx *ctx, struct v4l2_ctrl *ctrl)
 {
@@ -499,11 +602,8 @@ static int do_set_ae_ctrl(struct adaptor_ctx *ctx,
 	return 0;
 }
 
-static int s_ae_ctrl(struct v4l2_ctrl *ctrl)
+static int s_ae_ctrl_data(struct adaptor_ctx *ctx, struct mtk_hdr_ae *ae_ctrl)
 {
-	struct adaptor_ctx *ctx = ctrl_to_ctx(ctrl);
-	struct mtk_hdr_ae *ae_ctrl = ctrl->p_new.p;
-
 	memcpy(&ctx->ae_memento, ae_ctrl,
 		   sizeof(ctx->ae_memento));
 	if (!ctx->is_streaming) {
@@ -512,6 +612,14 @@ static int s_ae_ctrl(struct v4l2_ctrl *ctrl)
 	}
 
 	return do_set_ae_ctrl(ctx, ae_ctrl);
+}
+
+static int s_ae_ctrl(struct v4l2_ctrl *ctrl)
+{
+	struct adaptor_ctx *ctx = ctrl_to_ctx(ctrl);
+	struct mtk_hdr_ae *ae_ctrl = ctrl->p_new.p;
+
+	return s_ae_ctrl_data(ctx, ae_ctrl);
 }
 
 static int g_volatile_temperature(struct adaptor_ctx *ctx,
@@ -627,6 +735,7 @@ static int ext_ctrl(struct adaptor_ctx *ctx, struct v4l2_ctrl *ctrl, struct sens
 
 	switch (ctrl->id) {
 	case V4L2_CID_MTK_SOF_TIMEOUT_VALUE:
+	case V4L2_CID_MTK_SOF_TIMEOUT_VALUE_13T:
 		if (ctx->shutter_for_timeout != 0) {
 			u64 tmp = mode->linetime_in_ns * ctx->shutter_for_timeout;
 
@@ -669,12 +778,14 @@ static int ext_ctrl(struct adaptor_ctx *ctx, struct v4l2_ctrl *ctrl, struct sens
 			ctrl->val = 1;
 		break;
 	case V4L2_CID_MTK_SENSOR_PIXEL_RATE:
+	case V4L2_CID_MTK_SENSOR_PIXEL_RATE_13T:
 		ctrl->val = mode->mipi_pixel_rate;
 		break;
 	case V4L2_CID_MTK_CUST_SENSOR_PIXEL_RATE:
 		ctrl->val = mode->cust_pixel_rate;
 		break;
 	case V4L2_CID_MTK_STAGGER_INFO:
+	case V4L2_CID_MTK_STAGGER_INFO_13T:
 	{
 		struct mtk_stagger_info *info = ctrl->p_new.p;
 
@@ -682,6 +793,7 @@ static int ext_ctrl(struct adaptor_ctx *ctx, struct v4l2_ctrl *ctrl, struct sens
 	}
 		break;
 	case V4L2_CID_MTK_FRAME_DESC:
+	case V4L2_CID_MTK_FRAME_DESC_13T:
 	{
 		struct mtk_mbus_frame_desc *fd = ctrl->p_new.p;
 
@@ -722,6 +834,7 @@ static int imgsensor_g_volatile_ctrl(struct v4l2_ctrl *ctrl)
 		break;
 #endif
 	case V4L2_CID_MTK_TEMPERATURE:
+	case V4L2_CID_MTK_TEMPERATURE_13T:
 		ret = g_volatile_temperature(ctx, ctrl);
 		break;
 	default:
@@ -739,6 +852,7 @@ static int imgsensor_try_ctrl(struct v4l2_ctrl *ctrl)
 
 	switch (ctrl->id) {
 	case V4L2_CID_MAX_EXP_TIME:
+	case V4L2_CID_MAX_EXP_TIME_13T:
 	{
 		struct mtk_stagger_max_exp_time *info = ctrl->p_new.p;
 
@@ -746,6 +860,7 @@ static int imgsensor_try_ctrl(struct v4l2_ctrl *ctrl)
 	}
 		break;
 	case V4L2_CID_STAGGER_TARGET_SCENARIO:
+	case V4L2_CID_STAGGER_TARGET_SCENARIO_13T:
 	{
 		struct mtk_stagger_target_scenario *info = ctrl->p_new.p;
 
@@ -794,6 +909,50 @@ static int imgsensor_try_ctrl(struct v4l2_ctrl *ctrl)
 				"%s [scenario %d]:fps: %d vb: %d hb: %d pixelrate: %d cust_pixel_rate: %d\n",
 				__func__, info->scenario_id, info->fps, info->vblank,
 				info->hblank, info->pixelrate, info->cust_pixelrate);
+	}
+		break;
+	case V4L2_CID_MTK_SENSOR_STATIC_PARAM_13T:
+	{
+		struct mtk_sensor_static_param_13t *info = ctrl->p_new.p;
+		u32 val = 0, len = 0;
+		union feature_para para;
+
+		BUILD_BUG_ON(sizeof(*info) != 36);
+		if (info->scenario_id < ctx->mode_cnt) {
+			struct sensor_mode *mode = &ctx->mode[info->scenario_id];
+
+			para.u64[0] = info->scenario_id;
+			para.u64[1] = (u64)&val;
+
+			subdrv_call(ctx, feature_control,
+				SENSOR_FEATURE_GET_DEFAULT_FRAME_RATE_BY_SCENARIO,
+				para.u8, &len);
+
+			info->fps = val / 10;
+			info->orientation = ctx->rotation;
+
+			if (mode->linetime_in_ns_readout > mode->linetime_in_ns) {
+				info->vblank = mode->fll - mode->height *
+				((mode->linetime_in_ns_readout / mode->linetime_in_ns) +
+				((mode->linetime_in_ns_readout % mode->linetime_in_ns) ? 1 : 0));
+			} else {
+				info->vblank = mode->fll - mode->height;
+			}
+
+			info->hblank =
+				(((mode->linetime_in_ns_readout *
+					mode->mipi_pixel_rate) / 1000000000) - mode->width);
+			if (info->hblank < 1)
+				info->hblank = 1;
+
+			info->pixelrate = mode->mipi_pixel_rate;
+			info->cust_pixelrate = mode->cust_pixel_rate;
+		}
+
+		dev_dbg(ctx->dev,
+			"%s [13t scenario %u]: fps:%u vb:%u hb:%u pr:%u cpr:%u\n",
+			__func__, info->scenario_id, info->fps, info->vblank,
+			info->hblank, info->pixelrate, info->cust_pixelrate);
 	}
 		break;
 	default:
@@ -930,6 +1089,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 			para.u8, &len);
 		break;
 	case V4L2_CID_MTK_ANTI_FLICKER:
+	case V4L2_CID_MTK_ANTI_FLICKER_13T:
 		para.u16[0] = ctrl->val;
 		para.u16[1] = 0;
 		subdrv_call(ctx, feature_control,
@@ -951,6 +1111,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 		break;
 
 	case V4L2_CID_MTK_AWB_GAIN:
+	case V4L2_CID_MTK_AWB_GAIN_13T:
 		{
 			struct mtk_awb_gain *info = ctrl->p_new.p;
 			struct SET_SENSOR_AWB_GAIN awb_gain = {
@@ -994,6 +1155,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 		}
 		break;
 	case V4L2_CID_MTK_DUAL_GAIN:
+	case V4L2_CID_MTK_DUAL_GAIN_13T:
 		{
 			struct mtk_dual_gain *info = ctrl->p_new.p;
 			struct mtk_hdr_gain dual_gain;
@@ -1035,6 +1197,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 		}
 		break;
 	case V4L2_CID_MTK_PDFOCUS_AREA:
+	case V4L2_CID_MTK_PDFOCUS_AREA_13T:
 		{
 			struct mtk_pdfocus_area *info = ctrl->p_new.p;
 
@@ -1046,6 +1209,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 		}
 		break;
 	case V4L2_CID_MTK_HDR_ATR:
+	case V4L2_CID_MTK_HDR_ATR_13T:
 		{
 			struct mtk_hdr_atr *info = ctrl->p_new.p;
 
@@ -1065,6 +1229,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 		}
 		break;
 	case V4L2_CID_MTK_HDR_TRI_GAIN:
+	case V4L2_CID_MTK_HDR_TRI_GAIN_13T:
 		{
 			struct mtk_hdr_gain *info = ctrl->p_new.p;
 
@@ -1072,6 +1237,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 		}
 		break;
 	case V4L2_CID_MTK_MAX_FPS:
+	case V4L2_CID_MTK_MAX_FPS_13T:
 		para.u64[0] = ctx->cur_mode->id;
 		para.u64[1] = ctrl->val;
 		subdrv_call(ctx, feature_control,
@@ -1080,6 +1246,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 		notify_fsync_mgr_update_min_fl(ctx);
 		break;
 	case V4L2_CID_SEAMLESS_SCENARIOS:
+	case V4L2_CID_SEAMLESS_SCENARIOS_13T:
 		{
 			struct mtk_seamless_target_scenarios *info = ctrl->p_new.p;
 
@@ -1170,6 +1337,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 		break;
 #endif
 	case V4L2_CID_MTK_SENSOR_POWER:
+	case V4L2_CID_MTK_SENSOR_POWER_13T:
 		dev_dbg(dev, "V4L2_CID_MTK_SENSOR_POWER val = %d\n", ctrl->val);
 		if (ctrl->val)
 			adaptor_hw_power_on(ctx);
@@ -1177,10 +1345,12 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 			adaptor_hw_power_off(ctx);
 		break;
 	case V4L2_CID_MTK_MSTREAM_MODE:
+	case V4L2_CID_MTK_MSTREAM_MODE_13T:
 		dev_info(dev, "V4L2_CID_MTK_MSTREAM_MODE val = %d\n", ctrl->val);
 		notify_fsync_mgr_mstream_en(ctx, ctrl->val);
 		break;
 	case V4L2_CID_MTK_N_1_MODE:
+	case V4L2_CID_MTK_N_1_MODE_13T:
 		{
 			struct mtk_n_1_mode *info = ctrl->p_new.p;
 
@@ -1191,6 +1361,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 		break;
 
 	case V4L2_CID_MTK_SENSOR_TEST_PATTERN_DATA:
+	case V4L2_CID_MTK_SENSOR_TEST_PATTERN_DATA_13T:
 		//struct mtk_test_pattern_data *info = ctrl->p_new.p;
 
 		// dev_dbg(dev, "V4L2_SET_TEST_PATTERN_DATA R(%x),Gr(%x),Gb(%x),B(%x)",
@@ -1203,6 +1374,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 			ctrl->p_new.p, &len);
 		break;
 	case V4L2_CID_MTK_SENSOR_RESET:
+	case V4L2_CID_MTK_SENSOR_RESET_13T:
 		{
 			u64 data[4];
 			u32 len;
@@ -1229,9 +1401,125 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 		}
 		break;
 	case V4L2_CID_MTK_SENSOR_INIT:
+	case V4L2_CID_MTK_SENSOR_INIT_13T:
 		//dev_info(dev, "V4L2_CID_MTK_SENSOR_INIT val = %d\n", ctrl->val);
 		if (ctrl->val)
 			adaptor_sensor_init(ctx);
+		break;
+	case V4L2_CID_MTK_STAGGER_AE_CTRL_13T:
+		{
+			struct mtk_hdr_ae_13t *ae13 = ctrl->p_new.p;
+			struct mtk_hdr_ae ae_v1;
+
+			BUILD_BUG_ON(sizeof(*ae13) != 144);
+			mtk_hdr_ae_13t_to_v1(ae13, &ae_v1);
+			s_ae_ctrl_data(ctx, &ae_v1);
+		}
+		break;
+	case V4L2_CID_MTK_SHUTTER_GAIN_SYNC_13T:
+		{
+			struct mtk_shutter_gain_sync_13t *info = ctrl->p_new.p;
+			u32 fsync_exp[1] = {0};
+
+			BUILD_BUG_ON(sizeof(*info) != 16);
+			para.u64[0] = (u32)info->shutter;
+#if defined(TWO_STAGE_FS)
+			if (!ctx->fsync_mgr || !ctx->fsync_mgr->fs_is_set_sync(ctx->idx)) {
+#endif
+				subdrv_call(ctx, feature_control,
+					SENSOR_FEATURE_SET_ESHUTTER,
+					para.u8, &len);
+#if defined(TWO_STAGE_FS)
+			}
+#endif
+			fsync_exp[0] = (u32)para.u64[0];
+			notify_fsync_mgr_set_shutter(ctx,
+				SENSOR_FEATURE_SET_FRAMELENGTH,
+				1, fsync_exp);
+
+			para.u64[0] = info->gain;
+			subdrv_call(ctx, feature_control,
+				SENSOR_FEATURE_SET_GAIN,
+				para.u8, &len);
+		}
+		break;
+	case V4L2_CID_MTK_IHDR_SHUTTER_GAIN_13T:
+		{
+			struct mtk_ihdr_shutter_gain_13t *info = ctrl->p_new.p;
+
+			BUILD_BUG_ON(sizeof(*info) != 24);
+			para.u64[0] = (u32)info->le_shutter;
+			para.u64[1] = (u32)info->se_shutter;
+			para.u64[2] = info->gain;
+			subdrv_call(ctx, feature_control,
+				SENSOR_FEATURE_SET_IHDR_SHUTTER_GAIN,
+				para.u8, &len);
+		}
+		break;
+	case V4L2_CID_MTK_HDR_SHUTTER_13T:
+		{
+			struct mtk_hdr_exposure_13t *in = ctrl->p_new.p;
+			struct mtk_hdr_exposure exp_v1;
+			int i;
+
+			BUILD_BUG_ON(sizeof(*in) != 40);
+			for (i = 0; i < IMGSENSOR_STAGGER_EXPOSURE_CNT; i++)
+				exp_v1.arr[i] = (u32)in->arr[i];
+			set_hdr_exposure_dual(ctx, &exp_v1);
+		}
+		break;
+	case V4L2_CID_MTK_SHUTTER_FRAME_LENGTH_13T:
+		BUILD_BUG_ON(sizeof(struct mtk_shutter_frame_length_13t) != 16);
+		break;
+	case V4L2_CID_MTK_HDR_TRI_SHUTTER_13T:
+		{
+			struct mtk_hdr_exposure_13t *in = ctrl->p_new.p;
+			struct mtk_hdr_exposure exp_v1;
+			int i;
+
+			for (i = 0; i < IMGSENSOR_STAGGER_EXPOSURE_CNT; i++)
+				exp_v1.arr[i] = (u32)in->arr[i];
+			set_hdr_exposure_tri(ctx, &exp_v1);
+		}
+		break;
+	case V4L2_CID_START_SEAMLESS_SWITCH_13T:
+		{
+			struct mtk_seamless_switch_param_13t *in = ctrl->p_new.p;
+			struct mtk_hdr_ae ae_v1[2];
+#ifdef __XIAOMI_CAMERA__
+			struct SET_SENSOR_AWB_GAIN awb_gain = {
+				.ABS_GAIN_GR = in->awb_gain.abs_gain_gr,
+				.ABS_GAIN_R  = in->awb_gain.abs_gain_r,
+				.ABS_GAIN_B  = in->awb_gain.abs_gain_b,
+				.ABS_GAIN_GB = in->awb_gain.abs_gain_gb,
+			};
+#endif
+			BUILD_BUG_ON(sizeof(*in) != 320);
+			mtk_hdr_ae_13t_to_v1(&in->ae_ctrl[0], &ae_v1[0]);
+			mtk_hdr_ae_13t_to_v1(&in->ae_ctrl[1], &ae_v1[1]);
+
+			para.u64[0] = in->target_scenario_id;
+			para.u64[1] = (uintptr_t)&ae_v1[0];
+			para.u64[2] = (uintptr_t)&ae_v1[1];
+#ifdef __XIAOMI_CAMERA__
+			para.u64[3] = (uintptr_t)&awb_gain;
+#endif
+			if (in->target_scenario_id == 0 &&
+				ae_v1[0].exposure.arr[0] == 0 &&
+				ae_v1[0].gain.arr[0] == 0 &&
+				ae_v1[1].exposure.arr[0] == 0 &&
+				ae_v1[1].gain.arr[0] == 0)
+				break;
+
+			subdrv_call(ctx, feature_control,
+				SENSOR_FEATURE_SEAMLESS_SWITCH,
+				para.u8, &len);
+			notify_fsync_mgr_seamless_switch(ctx);
+			memset(&ctx->ae_memento, 0, sizeof(ctx->ae_memento));
+			memcpy(&ctx->ae_memento, &ae_v1[0], sizeof(ctx->ae_memento));
+			if (in->target_scenario_id < MODE_MAXCNT)
+				ctx->cur_mode = &ctx->mode[in->target_scenario_id];
+		}
 		break;
 	}
 
@@ -1659,6 +1947,283 @@ static const struct v4l2_ctrl_config cfg_sensor_init = {
 	.step = 1,
 };
 
+
+static const struct v4l2_ctrl_config compat_13t_cfgs[] = {
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_TEMPERATURE_13T,
+		.name = "13t_temperature",
+		.type = V4L2_CTRL_TYPE_INTEGER,
+		.flags = V4L2_CTRL_FLAG_READ_ONLY | V4L2_CTRL_FLAG_VOLATILE,
+		.max = 0x7fffffff,
+		.step = 1,
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_ANTI_FLICKER_13T,
+		.name = "13t_anti_flicker",
+		.type = V4L2_CTRL_TYPE_BOOLEAN,
+		.max = 1,
+		.step = 1,
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_AWB_GAIN_13T,
+		.name = "13t_awb_gain",
+		.type = V4L2_CTRL_TYPE_U32,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_awb_gain)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_SHUTTER_GAIN_SYNC_13T,
+		.name = "13t_shutter_gain_sync",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_shutter_gain_sync_13t)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_DUAL_GAIN_13T,
+		.name = "13t_dual_gain",
+		.type = V4L2_CTRL_TYPE_U32,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_dual_gain)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_IHDR_SHUTTER_GAIN_13T,
+		.name = "13t_ihdr_shutter_gain",
+		.type = V4L2_CTRL_TYPE_U32,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_ihdr_shutter_gain_13t)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_HDR_SHUTTER_13T,
+		.name = "13t_hdr_shutter",
+		.type = V4L2_CTRL_TYPE_U32,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_hdr_exposure_13t)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_SHUTTER_FRAME_LENGTH_13T,
+		.name = "13t_shutter_frame_length",
+		.type = V4L2_CTRL_TYPE_U32,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_shutter_frame_length_13t)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_PDFOCUS_AREA_13T,
+		.name = "13t_pdfocus_area",
+		.type = V4L2_CTRL_TYPE_U32,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_pdfocus_area)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_HDR_ATR_13T,
+		.name = "13t_hdr_atr",
+		.type = V4L2_CTRL_TYPE_U32,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_hdr_atr)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_HDR_TRI_SHUTTER_13T,
+		.name = "13t_hdr_tri_shutter",
+		.type = V4L2_CTRL_TYPE_U32,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_hdr_exposure_13t)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_HDR_TRI_GAIN_13T,
+		.name = "13t_hdr_tri_gain",
+		.type = V4L2_CTRL_TYPE_U32,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_hdr_gain)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_MAX_FPS_13T,
+		.name = "13t_max_fps",
+		.type = V4L2_CTRL_TYPE_INTEGER,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.min = 0,
+		.max = 0x7fffffff,
+		.step = 1,
+		.def = 300,
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_STAGGER_AE_CTRL_13T,
+		.name = "13t_ae_ctrl",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_hdr_ae_13t)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_SEAMLESS_SCENARIOS_13T,
+		.name = "13t_seamless_scenario",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_seamless_target_scenarios)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_STAGGER_INFO_13T,
+		.name = "13t_stagger_info",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_VOLATILE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_stagger_info)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_STAGGER_TARGET_SCENARIO_13T,
+		.name = "13t_stagger_scenario",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_VOLATILE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_stagger_target_scenario)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_START_SEAMLESS_SWITCH_13T,
+		.name = "13t_start_seamless_switch",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_seamless_switch_param_13t)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MAX_EXP_TIME_13T,
+		.name = "13t_max_exp_time",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_VOLATILE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_stagger_max_exp_time)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_SENSOR_PIXEL_RATE_13T,
+		.name = "13t_pixel_rate",
+		.type = V4L2_CTRL_TYPE_INTEGER,
+		.flags = V4L2_CTRL_FLAG_VOLATILE,
+		.max = 0x7fffffff,
+		.step = 1,
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_FRAME_DESC_13T,
+		.name = "13t_frame_desc",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_READ_ONLY | V4L2_CTRL_FLAG_VOLATILE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_mbus_frame_desc)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_SENSOR_STATIC_PARAM_13T,
+		.name = "13t_static_param",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_VOLATILE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_sensor_static_param_13t)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_SENSOR_POWER_13T,
+		.name = "13t_sensor_power",
+		.type = V4L2_CTRL_TYPE_BOOLEAN,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.max = 1,
+		.step = 1,
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_MSTREAM_MODE_13T,
+		.name = "13t_mstream_mode",
+		.type = V4L2_CTRL_TYPE_BOOLEAN,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.max = 1,
+		.step = 1,
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_N_1_MODE_13T,
+		.name = "13t_n_1_mode",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_n_1_mode)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_SENSOR_TEST_PATTERN_DATA_13T,
+		.name = "13t_test_pattern_data",
+		.type = V4L2_CTRL_TYPE_U32,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.max = 0xffffffff,
+		.step = 1,
+		.dims = {sizeof_u32(struct mtk_test_pattern_data)},
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_SENSOR_RESET_13T,
+		.name = "13t_sensor_reset",
+		.type = V4L2_CTRL_TYPE_BOOLEAN,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.max = 1,
+		.step = 1,
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_SENSOR_INIT_13T,
+		.name = "13t_sensor_init",
+		.type = V4L2_CTRL_TYPE_BOOLEAN,
+		.flags = V4L2_CTRL_FLAG_EXECUTE_ON_WRITE,
+		.max = 1,
+		.step = 1,
+	},
+	{
+		.ops = &ctrl_ops,
+		.id = V4L2_CID_MTK_SOF_TIMEOUT_VALUE_13T,
+		.name = "13t_sof_timeout_value",
+		.type = V4L2_CTRL_TYPE_INTEGER,
+		.flags = V4L2_CTRL_FLAG_VOLATILE,
+		.max = 0x7fffffff,
+		.step = 1,
+	},
+};
+
 void adaptor_sensor_init(struct adaptor_ctx *ctx)
 {
 	if (ctx && !ctx->is_sensor_inited) {
@@ -1905,6 +2470,9 @@ int adaptor_init_ctrls(struct adaptor_ctx *ctx)
 	v4l2_ctrl_new_custom(ctrl_hdlr, &cfg_n_1_mode, NULL);
 	v4l2_ctrl_new_custom(ctrl_hdlr, &cfg_sensor_reset, NULL);
 	v4l2_ctrl_new_custom(ctrl_hdlr, &cfg_sensor_init, NULL);
+
+	for (i = 0; i < ARRAY_SIZE(compat_13t_cfgs); i++)
+		v4l2_ctrl_new_custom(ctrl_hdlr, &compat_13t_cfgs[i], NULL);
 
 	if (ctrl_hdlr->error) {
 		ret = ctrl_hdlr->error;

@@ -2846,7 +2846,6 @@ static int mtk_vdec_g_v_ctrl(struct v4l2_ctrl *ctrl)
 {
 	struct mtk_vcodec_ctx *ctx = ctrl_to_ctx(ctrl);
 	int ret = 0;
-	static unsigned int value;
 	struct mtk_color_desc *color_desc;
 
 	switch (ctrl->id) {
@@ -2857,16 +2856,6 @@ static int mtk_vdec_g_v_ctrl(struct v4l2_ctrl *ctrl)
 			mtk_v4l2_debug(1, "Seqinfo not ready");
 			ctrl->val = 0;
 		}
-		break;
-	case V4L2_CID_MPEG_MTK_FRAME_INTERVAL:
-		if (vdec_if_get_param(ctx,
-			GET_PARAM_FRAME_INTERVAL, &value) != 0) {
-			mtk_v4l2_err("[%d] Error!! Cannot get param", ctx->id);
-			ret = -EINVAL;
-		}
-		ctrl->p_new.p_u32 = &value;
-		mtk_v4l2_debug(2, "V4L2_CID_MPEG_MTK_FRAME_INTERVAL val = %u",
-					   *(ctrl->p_new.p_u32));
 		break;
 	case V4L2_CID_MPEG_MTK_COLOR_DESC:
 		color_desc = (struct mtk_color_desc *)ctrl->p_new.p_u32;
@@ -3044,18 +3033,6 @@ int mtk_vcodec_dec_ctrls_setup(struct mtk_vcodec_ctx *ctx)
 		0, 32, 1, 1);
 	if (ctrl)
 		ctrl->flags |= V4L2_CTRL_FLAG_VOLATILE;
-
-	memset(&cfg, 0, sizeof(cfg));
-	cfg.id = V4L2_CID_MPEG_MTK_FRAME_INTERVAL;
-	cfg.type = V4L2_CTRL_TYPE_INTEGER;
-	cfg.flags = V4L2_CTRL_FLAG_READ_ONLY | V4L2_CTRL_FLAG_VOLATILE;
-	cfg.name = "Video frame interval";
-	cfg.min = 16666;
-	cfg.max = 41719;
-	cfg.step = 1;
-	cfg.def = 33333;
-	cfg.ops = ops;
-	mtk_vcodec_dec_custom_ctrls_check(handler, &cfg, NULL);
 
 	memset(&cfg, 0, sizeof(cfg));
 	cfg.id = V4L2_CID_MPEG_MTK_ASPECT_RATIO;

@@ -78,11 +78,11 @@ struct mtk_hdr_ae_13t {
 	__u32 _pad0;
 	struct mtk_hdr_exposure_13t w_exposure;
 	struct mtk_hdr_gain w_gain;
+	__s32 req_id;
 	__u32 actions;
 	__u32 subsample_tags;
-	__u32 req_id;
-	__u32 _pad1;
-	__u32 _pad2;
+	__u32 readout_len;
+	__u32 read_margin;
 };
 
 struct mtk_seamless_switch_param_13t {

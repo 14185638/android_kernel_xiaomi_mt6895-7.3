@@ -110,13 +110,16 @@ static void __maybe_unused led_disp_shutdown(struct platform_device *pdev)
 	}
 }
 
+#define SET_BACKLIGHT_LEVEL 0
+
 static int __maybe_unused led_disp_set(struct mt_led_data *mdev,
 		       int brightness)
 {
 	int ret = 0;
 
 	sysfs_notify(&mdev->conf.cdev.dev->kobj, NULL, "brightness");
-	ret = mtkfb_set_backlight_level(brightness);
+	ret = mtkfb_set_backlight_level(brightness, 0,
+					(0x1 << SET_BACKLIGHT_LEVEL));
 	pr_debug("set brightness %d return %d", brightness, ret);
 	if (brightness == 0 && ret == -EINVAL)
 		ret = 0;

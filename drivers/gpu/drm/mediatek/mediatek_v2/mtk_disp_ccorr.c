@@ -564,13 +564,13 @@ int led_brightness_changed_event_to_pq(struct notifier_block *nb, unsigned long 
 	led_conf = (struct led_conf_info *)v;
 	if (!led_conf) {
 		PQ_ERR("%s: led_conf is NULL!\n", __func__);
-		return -1;
+		return NOTIFY_DONE;
 	}
 	crtc = disp_pq_get_crtc_from_connector(led_conf->connector_id, g_drm_dev);
 	if (crtc == NULL) {
 		led_conf->aal_enable = 0;
 		PQ_ERR("%s: failed to get crtc!\n", __func__);
-		return -1;
+		return NOTIFY_DONE;
 	}
 	mtk_crtc = to_mtk_crtc(crtc);
 	if (!(mtk_crtc->crtc_caps.crtc_ability & ABILITY_PQ) ||
@@ -578,13 +578,13 @@ int led_brightness_changed_event_to_pq(struct notifier_block *nb, unsigned long 
 		DDPINFO("%s, bl %d no need pq, connector_id:%d, crtc_id:%d\n", __func__,
 				led_conf->cdev.brightness, led_conf->connector_id, drm_crtc_index(crtc));
 		led_conf->aal_enable = 0;
-		return 0;
+		return NOTIFY_DONE;
 	}
 	comp = mtk_ddp_comp_sel_in_cur_crtc_path(mtk_crtc, MTK_DISP_CCORR, 0);
 	if (!comp) {
 		led_conf->aal_enable = 0;
 		PQ_ERR("%s, comp is null!\n", __func__);
-		return -1;
+		return NOTIFY_DONE;
 	}
 
 	switch (event) {

@@ -2699,8 +2699,22 @@ s32 cmdq_pkt_flush_async(struct cmdq_pkt *pkt,
 
 	mutex_lock(&client->chan_mutex);
 	err = mbox_send_message(client->chan, pkt);
-	if (!pkt->task_alloc)
+	if (!READ_ONCE(pkt->task_alloc)) {
+#if IS_ENABLED(CONFIG_MTK_CMDQ_MBOX_EXT)
+		/*
+		 * A fast packet can finish before we re-check task_alloc, and
+		 * cmdq_pkt_wait_complete_loop() clears task_alloc without
+		 * holding client->chan_mutex. rec_irq is recorded before the
+		 * completion callback runs, so only report -ENOMEM when
+		 * rec_irq is still zero.
+		 */
+		smp_rmb();
+		if (!READ_ONCE(pkt->rec_irq))
+			err = -ENOMEM;
+#else
 		err = -ENOMEM;
+#endif
+	}
 	/* We can send next packet immediately, so just call txdone. */
 	mbox_client_txdone(client->chan, 0);
 	mutex_unlock(&client->chan_mutex);
@@ -2777,7 +2791,9 @@ static int cmdq_pkt_wait_complete_loop(struct cmdq_pkt *pkt)
 		cmdq_util_helper->dump_unlock();
 	}
 
-	pkt->task_alloc = false;
+	/* Ensure rec_irq from completion IRQ is ordered before clearing task_alloc. */
+	smp_wmb();
+	WRITE_ONCE(pkt->task_alloc, false);
 
 	if (clock)
 		cmdq_mbox_disable(client->chan);

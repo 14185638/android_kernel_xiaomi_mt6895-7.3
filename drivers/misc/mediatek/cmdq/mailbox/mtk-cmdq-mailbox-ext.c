@@ -804,7 +804,7 @@ static void cmdq_task_exec(struct cmdq_pkt *pkt, struct cmdq_thread *thread)
 		cmdq_task_callback(pkt, -ENOMEM);
 		return;
 	}
-	pkt->task_alloc = true;
+	WRITE_ONCE(pkt->task_alloc, true);
 
 #if IS_ENABLED(CMDQ_MMPROFILE_SUPPORT)
 	mmprofile_log_ex(cmdq_mmp.submit, MMPROFILE_FLAG_PULSE,
@@ -920,7 +920,7 @@ static void cmdq_task_exec(struct cmdq_pkt *pkt, struct cmdq_thread *thread)
 static void cmdq_task_exec_done(struct cmdq_task *task, s32 err)
 {
 #if IS_ENABLED(CONFIG_MTK_CMDQ_MBOX_EXT)
-	task->pkt->rec_irq = sched_clock();
+	WRITE_ONCE(task->pkt->rec_irq, sched_clock());
 #endif
 	cmdq_task_callback(task->pkt, err);
 	cmdq_log("pkt:0x%p done err:%d", task->pkt, err);
@@ -1064,7 +1064,7 @@ static void cmdq_thread_irq_handler(struct cmdq *cmdq,
 		cmdq_task_callback(task->pkt, err);
 
 #if IS_ENABLED(CONFIG_MTK_CMDQ_MBOX_EXT)
-		task->pkt->rec_irq = sched_clock();
+		WRITE_ONCE(task->pkt->rec_irq, sched_clock());
 #endif
 
 #if IS_ENABLED(CMDQ_MMPROFILE_SUPPORT)

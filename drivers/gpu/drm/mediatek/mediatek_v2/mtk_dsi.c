@@ -15157,15 +15157,10 @@ void mtk_dsi_set_mmclk_by_datarate_V2(struct mtk_dsi *dsi,
 
 			pixclk_min = pixclk_min * bubble_rate / 100;
 
-			pixclk = vact * hact * vrefresh / 1000;
-			if (dsc_params->enable)
-				pixclk = pixclk * vtotal / vact;
-			else
-				pixclk = pixclk * (vtotal * htotal * 100 /
-					(vact * hact)) / 100;
-			pixclk = pixclk * bubble_rate / 100;
-			pixclk = (unsigned int)(pixclk / 1000);
-			if (adjust_pixclk)
+			pixclk = (unsigned int)(((u64)vtotal * htotal *
+				vrefresh * bubble_rate) / 100000000ULL);
+			if (mtk_crtc->is_dual_pipe &&
+			    ext->params->output_mode == MTK_PANEL_DUAL_PORT)
 				pixclk /= 2;
 
 			pixclk = (pixclk_min > pixclk) ? pixclk_min : pixclk;
@@ -15208,15 +15203,10 @@ void mtk_dsi_set_mmclk_by_datarate_V2(struct mtk_dsi *dsi,
 
 			pixclk_min = pixclk_min * bubble_rate / 100;
 
-			pixclk = vact * hact * vrefresh / 1000;
-			if (dsc_params->enable)
-				pixclk = pixclk * vtotal / vact;
-			else
-				pixclk = pixclk * (vtotal * htotal * 100 /
-					(vact * hact)) / 100;
-			pixclk = pixclk * bubble_rate / 100;
-			pixclk = (unsigned int)(pixclk / 1000);
-			if (adjust_pixclk)
+			pixclk = (unsigned int)(((u64)vtotal * htotal *
+				vrefresh * bubble_rate) / 100000000ULL);
+			if (mtk_crtc->is_dual_pipe &&
+			    ext->params->output_mode == MTK_PANEL_DUAL_PORT)
 				pixclk /= 2;
 			if (adjust_pixclk_double)
 				pixclk /= 2;

@@ -259,11 +259,13 @@ static int disp_ccorr_wait_irq(struct mtk_ddp_comp *comp)
 
 	if (atomic_read(&primary_data->ccorr_get_irq) == 0) {
 		DDPDBG("%s: wait_event_interruptible ++ ", __func__);
-		ret = wait_event_interruptible(primary_data->ccorr_get_irq_wq,
-			atomic_read(&primary_data->ccorr_get_irq) == 1);
+		ret = wait_event_interruptible_timeout(primary_data->ccorr_get_irq_wq,
+			atomic_read(&primary_data->ccorr_get_irq) == 1,
+			msecs_to_jiffies(60));
 		DDPDBG("%s: wait_event_interruptible -- ", __func__);
-		DDPINFO("%s: get_irq = 1, waken up", __func__);
-		DDPINFO("%s: get_irq = 1, ret = %d", __func__, ret);
+		DDPINFO("%s: get_irq = 1, waken up, ret = %d", __func__, ret);
+		if (ret > 0)
+			ret = 0;
 	} else {
 		/* If primary_data->ccorr_get_irq is already set, */
 		/* means PQService was delayed */

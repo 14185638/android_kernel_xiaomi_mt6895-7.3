@@ -350,6 +350,7 @@ static void lcm_panel_init(struct lcm *ctx)
 	if (IS_ERR(ctx->reset_gpio)) {
 		dev_err(ctx->dev, "%s: cannot get reset_gpio %ld\n",
 			__func__, PTR_ERR(ctx->reset_gpio));
+		ctx->error = PTR_ERR(ctx->reset_gpio);
 		return;
 	}
 	gpiod_set_value(ctx->reset_gpio, 1);
@@ -518,8 +519,10 @@ static int lcm_prepare(struct drm_panel *panel)
 	lcm_panel_init(ctx);
 
 	ret = ctx->error;
-	if (ret < 0)
-		lcm_unprepare(panel);
+	if (ret < 0) {
+		ctx->error = 0;
+		return ret;
+	}
 
 	ctx->prepared = true;
 

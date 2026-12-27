@@ -19,6 +19,7 @@
 #include "mtk_vcodec_dec_pm.h"
 #include "mtk_vcodec_dec_pm_plat.h"
 #include "vdec_drv_if.h"
+#include "mtk-v4l2-controls.h"
 
 #define MTK_VDEC_MIN_W  64U
 #define MTK_VDEC_MIN_H  64U
@@ -2875,6 +2876,22 @@ static int mtk_vdec_g_v_ctrl(struct v4l2_ctrl *ctrl)
 			ret = -EINVAL;
 		}
 		break;
+	case V4L2_CID_MTK_VIDEO_COLOR_DESC: {
+		struct v4l2_mtk_color_desc *desc =
+			(struct v4l2_mtk_color_desc *)ctrl->p_new.p_u32;
+		struct mtk_color_desc legacy_desc;
+
+		memset(&legacy_desc, 0, sizeof(legacy_desc));
+		if (vdec_if_get_param(ctx, GET_PARAM_COLOR_DESC,
+				     &legacy_desc) != 0) {
+			mtk_v4l2_err("[%d] Error!! Cannot get param", ctx->id);
+			ret = -EINVAL;
+		} else {
+			memset(desc, 0, sizeof(*desc));
+			memcpy(desc, &legacy_desc, sizeof(legacy_desc));
+		}
+		break;
+	}
 	case V4L2_CID_MPEG_MTK_ASPECT_RATIO:
 		if (vdec_if_get_param(ctx, GET_PARAM_ASPECT_RATIO, &ctrl->val)
 		    != 0) {
@@ -3101,7 +3118,7 @@ int mtk_vcodec_dec_ctrls_setup(struct mtk_vcodec_ctx *ctx)
 	mtk_vcodec_dec_custom_ctrls_check(handler, &cfg, NULL);
 
 	memset(&cfg, 0, sizeof(cfg));
-	cfg.id = V4L2_CID_MPEG_MTK_COLOR_DESC;
+	cfg.id = V4L2_CID_MTK_VIDEO_COLOR_DESC;
 	cfg.type = V4L2_CTRL_TYPE_U32;
 	cfg.flags = V4L2_CTRL_FLAG_READ_ONLY | V4L2_CTRL_FLAG_VOLATILE;
 	cfg.name = "MTK vdec Color Description for HDR";
@@ -3110,7 +3127,7 @@ int mtk_vcodec_dec_ctrls_setup(struct mtk_vcodec_ctx *ctx)
 	cfg.step = 1;
 	cfg.def = 0;
 	cfg.ops = ops;
-	cfg.dims[0] = (sizeof(struct mtk_color_desc)/sizeof(u32));
+	cfg.dims[0] = (sizeof(struct v4l2_mtk_color_desc)/sizeof(u32));
 	mtk_vcodec_dec_custom_ctrls_check(handler, &cfg, NULL);
 
 	/* s_ctrl */

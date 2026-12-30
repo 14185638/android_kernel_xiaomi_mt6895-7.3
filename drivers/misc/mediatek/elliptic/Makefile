@@ -15,13 +15,13 @@ ccflags-y += -I$(srctree)/drivers/misc/mediatek/audio_ipi/include
 ccflags-y += -I$(srctree)/drivers/misc/mediatek/sensor/2.0/core
 endif
 
-# The elliptic driver must keep its IPI_IN_ELLIPTIC_ULTRA_0 receive path:
-# gating it on CONFIG_MIUS_IIO (as the vendor tree does) silently kills the
-# ultrasound data flow, while us_prox_iio.ko itself is still required by the
-# audio HAL. Keep both modules fully functional instead.
-# ifeq ($(CONFIG_MIUS_IIO), m)
-# ccflags-y += -DCFG_MTK_MIUS
-# endif
+# The elliptic driver must keep its IPI_IN_ELLIPTIC_ULTRA_0 receive path on
+# devices using sensors.elliptic@2.0.so (xaga). On PEARL, userspace uses
+# sensors.mius.proximity.so backed by us_prox_iio.ko (/dev/iio:device*), so
+# hand IPI_IN_ELLIPTIC_ULTRA_0 over to us_prox_iio via CFG_MTK_MIUS.
+ifeq ($(CONFIG_TARGET_PRODUCT_PEARL)$(CONFIG_MIUS_IIO),ym)
+ccflags-y += -DCFG_MTK_MIUS
+endif
 
 #KBUILD_EXTRA_SYMBOLS += $(srctree)/drivers/misc/mediatek/sensor/Module.symvers
 

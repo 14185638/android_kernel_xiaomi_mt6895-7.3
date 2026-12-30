@@ -2900,15 +2900,15 @@ static int dpcm_fe_dai_open(struct snd_pcm_substream *fe_substream)
 	/* calculate valid and active FE <-> BE dpcms */
 	dpcm_add_paths(fe, stream, &list);
 
-	/* There is no point starting up this FE if there are no BEs. */
+	/*
+	 * MediaTek audio HAL opens dynamic FEs (e.g. Hostless_Speech,
+	 * Hostless_FM, Playback_*) before enabling backend mixer routes,
+	 * relying on snd_soc_dpcm_runtime_update() to attach and start BEs
+	 * once the mixer sequence runs (matching Linux 5.10 behavior).
+	 */
 	if (list_empty(&fe->dpcm[stream].be_clients)) {
-		/* dev_err_once() for visibility, dev_dbg() for debugging UCM profiles. */
-		dev_err_once(fe->dev, "ASoC: no backend DAIs enabled for %s, possibly missing ALSA mixer-based routing or UCM profile\n",
-			     fe->dai_link->name);
-		dev_dbg(fe->dev, "ASoC: no backend DAIs enabled for %s\n", fe->dai_link->name);
-
-		ret = -EINVAL;
-		goto put_path;
+		dev_dbg(fe->dev, "ASoC: no backend DAIs enabled for %s\n",
+			fe->dai_link->name);
 	}
 
 	ret = dpcm_fe_dai_startup(fe_substream);

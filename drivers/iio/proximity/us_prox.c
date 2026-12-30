@@ -118,7 +118,7 @@ int32_t mius_debug_io_open(void)
 			scp_get_reserve_mem_size(SCP_ELLIPTIC_DEBUG_MEM);
 		debug_segment.reserved = 1;
 	}
-	return 1;
+	return 0;
 
 }
 

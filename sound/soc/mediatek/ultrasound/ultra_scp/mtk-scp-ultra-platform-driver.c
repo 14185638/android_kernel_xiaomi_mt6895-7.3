@@ -339,7 +339,7 @@ static int mtk_scp_ultra_engine_state_set(struct snd_kcontrol *kcontrol,
 					ULTRA_IPI_NEED_ACK);
 		if (ret_val == 0) {
 			pr_info("%s() set state on failed\n", __func__);
-			scp_ultra->usnd_state = SCP_ULTRA_STATE_IDLE;
+			scp_ultra->usnd_state = SCP_ULTRA_STATE_OFF;
 			afe->memif[scp_ultra_memif_dl_id].scp_ultra_enable =
 				false;
 			afe->memif[scp_ultra_memif_ul_id].scp_ultra_enable =
@@ -684,7 +684,7 @@ static int mtk_scp_ultra_pcm_new(struct snd_soc_component *component)
 #endif
 	ultra_suspend_lock = aud_wake_lock_init(NULL, "ultra wakelock");
 	pcm_dump_switch = false;
-	scp_ultra->usnd_state = SCP_ULTRA_STATE_IDLE;
+	scp_ultra->usnd_state = SCP_ULTRA_STATE_OFF;
 
 	return ret;
 }

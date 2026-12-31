@@ -2938,9 +2938,14 @@ static int mtk_vdec_s_ctrl(struct v4l2_ctrl *ctrl)
 		ctx->dec_param_change |= MTK_DEC_PARAM_DECODE_MODE;
 		break;
 	case V4L2_CID_MPEG_MTK_SEC_DECODE:
+	case V4L2_CID_MTK_VIDEO_SEC_MODE:
+		/*
+		 * Newer Codec2 userspace uses V4L2_CID_MTK_VIDEO_SEC_MODE;
+		 * keep the legacy SEC_DECODE control working as well.
+		 */
 		ctx->dec_params.svp_mode = ctrl->val;
 		ctx->dec_param_change |= MTK_DEC_PARAM_SEC_DECODE;
-		mtk_v4l2_debug(0, "[%d] V4L2_CID_MPEG_MTK_SEC_DECODE id %d val %d",
+		mtk_v4l2_debug(0, "[%d] secure decode ctrl id 0x%x val %d",
 			ctx->id, ctrl->id, ctrl->val);
 		break;
 	case V4L2_CID_MPEG_MTK_FRAME_SIZE:
@@ -3122,6 +3127,18 @@ int mtk_vcodec_dec_ctrls_setup(struct mtk_vcodec_ctx *ctx)
 
 	memset(&cfg, 0, sizeof(cfg));
 	cfg.id = V4L2_CID_MPEG_MTK_SEC_DECODE;
+	cfg.type = V4L2_CTRL_TYPE_INTEGER;
+	cfg.flags = V4L2_CTRL_FLAG_WRITE_ONLY;
+	cfg.name = "Video Sec Decode path";
+	cfg.min = 0;
+	cfg.max = 32;
+	cfg.step = 1;
+	cfg.def = 0;
+	cfg.ops = ops;
+	mtk_vcodec_dec_custom_ctrls_check(handler, &cfg, NULL);
+
+	memset(&cfg, 0, sizeof(cfg));
+	cfg.id = V4L2_CID_MTK_VIDEO_SEC_MODE;
 	cfg.type = V4L2_CTRL_TYPE_INTEGER;
 	cfg.flags = V4L2_CTRL_FLAG_WRITE_ONLY;
 	cfg.name = "Video Sec Decode path";

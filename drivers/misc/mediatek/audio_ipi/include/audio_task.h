@@ -19,7 +19,6 @@ enum {
 	TASK_SCENE_VOW                  = 6,
 	TASK_SCENE_PRIMARY              = 7,
 	TASK_SCENE_DEEPBUFFER           = 8,
-	TASK_SCENE_AUDPLAYBACK          = 9,
 	TASK_SCENE_CAPTURE_UL1          = 10,
 	TASK_SCENE_A2DP                 = 11,
 	TASK_SCENE_DATAPROVIDER         = 12,
@@ -37,6 +36,7 @@ enum {
 	TASK_SCENE_BLECALLDL            = 24,
 	TASK_SCENE_BLECALLUL            = 25,
 	TASK_SCENE_SPATIALIZER          = 26,
+	TASK_SCENE_AUDPLAYBACK          = 32,
 
 	/* control for driver (aligned with Aristotle OS3.0.302.0 audio_dsp.img) */
 	TASK_SCENE_AUDIO_CONTROLLER_HIFI3_A = 42,

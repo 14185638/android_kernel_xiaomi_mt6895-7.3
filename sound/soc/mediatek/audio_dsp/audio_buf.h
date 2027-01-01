@@ -71,11 +71,12 @@ struct audio_buffer {
 
 struct audio_hw_buffer {
 	struct audio_buffer aud_buffer;
-	int hw_buffer;
-	int audio_memiftype;   /*DL 1,2,3 */
-	int irq_num; /* irq with this hw buffer */
-	int memory_type; /* sram,dram */
-	int ignore_irq;
+	unsigned char hw_buffer;
+	unsigned char audio_memiftype;   /*DL 1,2,3 */
+	unsigned char irq_num; /* irq with this hw buffer */
+	unsigned char memory_type; /* sram,dram */
+	int resv;
+	unsigned char ignore_irq;
 };
 
 struct audiohw_buffer_ops {

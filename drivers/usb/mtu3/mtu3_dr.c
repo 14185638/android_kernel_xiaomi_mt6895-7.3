@@ -164,6 +164,7 @@ static void ssusb_mode_sw_work_locked(struct work_struct *work)
 	bool device_attached = desired_role == USB_ROLE_DEVICE;
 	enum usb_role current_role;
 	enum phy_mode phy_mode;
+	unsigned long flags;
 	int i, ret;
 
 	current_role = ssusb->is_host ? USB_ROLE_HOST : USB_ROLE_DEVICE;
@@ -205,7 +206,17 @@ static void ssusb_mode_sw_work_locked(struct work_struct *work)
 	switch (desired_role) {
 	case USB_ROLE_HOST:
 		ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_HOST);
+		/*
+		 * Switching away from device role is also the cable-unplug path
+		 * on xaga.  mtu3_stop() only drops the pullup; the gadget stack
+		 * still has to be told about the disconnect, otherwise Android
+		 * keeps its CONFIGURED state and USB notifications forever.
+		 */
+		spin_lock_irqsave(&mtu->lock, flags);
 		mtu3_stop(mtu);
+		if (mtu->g.speed != USB_SPEED_UNKNOWN)
+			mtu3_gadget_disconnect(mtu);
+		spin_unlock_irqrestore(&mtu->lock, flags);
 		ret = switch_port_to_host(ssusb);
 		if (ret)
 			goto out;
